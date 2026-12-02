@@ -114,7 +114,7 @@ export default function StorageAuditLogPage() {
           {stats.map((s) => (
             <div key={s.label} className="bg-white p-5">
               <p className="text-sm text-slate-500">{s.label}</p>
-              <p className="mt-2 font-mono text-2xl text-navy">{s.value}</p>
+              <p className="mt-2 break-words font-mono text-xl text-navy sm:text-2xl">{s.value}</p>
             </div>
           ))}
         </div>
@@ -162,52 +162,81 @@ export default function StorageAuditLogPage() {
             }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-500">
-                <tr>
-                  <th className="px-5 py-2.5 font-medium">Waktu</th>
-                  <th className="px-4 py-2.5 font-medium">Aktivitas</th>
-                  <th className="px-4 py-2.5 font-medium">Pelaku</th>
-                  <th className="px-4 py-2.5 font-medium">Berkas</th>
-                  <th className="px-4 py-2.5 font-medium">Keterangan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {logs.map((l) => {
-                  const a = ACTIONS[l.action] || { label: l.action, tone: "bg-slate-100 text-slate-700" };
-                  return (
-                    <tr key={l.id} className="hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-5 py-3 font-mono text-xs text-slate-500">{formatDate(l.created_at, true)}</td>
-                      <td className="px-4 py-3">
-                        <span className={`badge ${a.tone}`}>{a.label}</span>
-                      </td>
-                      <td className="px-4 py-3">
-                        {l.user ? (
-                          <>
-                            <span className="text-slate-900">{l.user.name}</span>
-                            <span className="block text-xs text-slate-500">{ROLE_LABEL[l.user.role] || l.user.role}</span>
-                          </>
-                        ) : (
-                          <span className="text-xs text-slate-400">Sistem</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-xs">
-                        {l.document_id ? (
-                          <Link href={`/berkas/${l.document_id}`} className="text-accent-700 hover:underline">
+          <>
+            <ul className="divide-y divide-slate-200 md:hidden">
+              {logs.map((l) => {
+                const a = ACTIONS[l.action] || { label: l.action, tone: "bg-slate-100 text-slate-700" };
+                const desc = describeMeta(l.action, l.meta);
+                return (
+                  <li key={l.id} className="px-4 py-3.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className={`badge ${a.tone}`}>{a.label}</span>
+                      <span className="data-mono">{formatDate(l.created_at, true)}</span>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-900">
+                      {l.user ? l.user.name : "Sistem"}
+                      {l.user && <span className="text-slate-500"> · {ROLE_LABEL[l.user.role] || l.user.role}</span>}
+                      {l.document_id && (
+                        <>
+                          {" · "}
+                          <Link href={`/berkas/${l.document_id}`} className="font-mono text-accent-700 hover:underline">
                             #{l.document_id}
                           </Link>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="max-w-xs truncate px-4 py-3 text-xs text-slate-600">{describeMeta(l.action, l.meta)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        </>
+                      )}
+                    </p>
+                    {desc && <p className="mt-0.5 text-sm text-slate-600">{desc}</p>}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-500">
+                  <tr>
+                    <th className="px-5 py-2.5 font-medium">Waktu</th>
+                    <th className="px-4 py-2.5 font-medium">Aktivitas</th>
+                    <th className="px-4 py-2.5 font-medium">Pelaku</th>
+                    <th className="px-4 py-2.5 font-medium">Berkas</th>
+                    <th className="px-4 py-2.5 font-medium">Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {logs.map((l) => {
+                    const a = ACTIONS[l.action] || { label: l.action, tone: "bg-slate-100 text-slate-700" };
+                    return (
+                      <tr key={l.id} className="hover:bg-slate-50">
+                        <td className="whitespace-nowrap px-5 py-3 font-mono text-xs text-slate-500">{formatDate(l.created_at, true)}</td>
+                        <td className="px-4 py-3">
+                          <span className={`badge ${a.tone}`}>{a.label}</span>
+                        </td>
+                        <td className="px-4 py-3">
+                          {l.user ? (
+                            <>
+                              <span className="text-slate-900">{l.user.name}</span>
+                              <span className="block text-xs text-slate-500">{ROLE_LABEL[l.user.role] || l.user.role}</span>
+                            </>
+                          ) : (
+                            <span className="text-xs text-slate-400">Sistem</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs">
+                          {l.document_id ? (
+                            <Link href={`/berkas/${l.document_id}`} className="text-accent-700 hover:underline">
+                              #{l.document_id}
+                            </Link>
+                          ) : (
+                            <span className="text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="max-w-xs truncate px-4 py-3 text-xs text-slate-600">{describeMeta(l.action, l.meta)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
         {!loading && <Pagination page={page} totalPages={totalPages} total={total} shown={logs.length} onChange={setPage} noun="catatan" />}
       </section>
