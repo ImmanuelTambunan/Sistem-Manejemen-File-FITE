@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 export default function Modal({
@@ -22,6 +23,9 @@ export default function Modal({
   size?: "sm" | "md" | "lg";
   dismissible?: boolean;
 }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -36,10 +40,11 @@ export default function Modal({
     };
   }, [open, onClose, dismissible]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
   const width = size === "sm" ? "max-w-md" : size === "lg" ? "max-w-2xl" : "max-w-lg";
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-navy-950/50 p-0 sm:items-center sm:p-4">
+  // Portal ke <body> agar overlay selalu di atas sidebar dan header yang sticky.
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-navy-950/50 p-0 sm:items-center sm:p-4">
       <div className="absolute inset-0" onClick={() => dismissible && onClose()} aria-hidden />
       <div
         role="dialog"
@@ -65,6 +70,7 @@ export default function Modal({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
