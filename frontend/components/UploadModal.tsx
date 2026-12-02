@@ -1,44 +1,25 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import {
-  X,
-  UploadCloud,
-  AlertCircle,
-  FileText,
-  CheckCircle2,
-  AlertTriangle,
-  UserCheck,
-} from "lucide-react";
-import { api } from "@/lib/api";
+import React, { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { AlertCircle, Globe2, Info, Lock, UploadCloud, X } from "lucide-react";
+import { api, uploadWithProgress } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { errMessage, formatBytes } from "@/lib/format";
+import Modal from "@/components/ui/Modal";
+import FileIcon from "@/components/ui/FileIcon";
 
 interface Category {
-  id?: number;
-  ID?: number;
-  name?: string;
-  Name?: string;
-  nama_kategori?: string;
-  nama?: string;
-  code?: string;
-  Code?: string;
-  kode?: string;
+  id: number;
+  name: string;
   allowed_roles?: string[];
-  AllowedRoles?: string[];
-  is_operational?: boolean;
-  IsOperational?: boolean;
 }
 
 interface Prodi {
-  id?: number;
-  ID?: number;
-  name?: string;
-  Name?: string;
-  nama_prodi?: string;
-  nama?: string;
-  code?: string;
-  Code?: string;
-  kode?: string;
+  id: number;
+  name: string;
+  code: string;
+  is_active?: boolean;
 }
 
 interface UploadModalProps {
@@ -47,29 +28,16 @@ interface UploadModalProps {
   onSuccess: () => void;
 }
 
-const ALLOWED_EXTS = [
-  ".pdf",
-  ".docx",
-  ".xlsx",
-  ".pptx",
-  ".zip",
-  ".png",
-  ".jpg",
-  ".jpeg",
-];
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+const ALLOWED_EXTS = ["pdf", "docx", "xlsx", "pptx", "zip", "png", "jpg", "jpeg"];
+const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
-export default function UploadModal({
-  isOpen,
-  onClose,
-  onSuccess,
-}: UploadModalProps) {
+export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalProps) {
   const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [prodis, setProdis] = useState<Prodi[]>([]);
-  const [loadingMeta, setLoadingMeta] = useState(false);
 
   const [file, setFile] = useState<File | null>(null);
   const [dragActive, setDragActive] = useState(false);
@@ -81,578 +49,386 @@ export default function UploadModal({
   const [archivedAt, setArchivedAt] = useState("");
   const [subjectUserId, setSubjectUserId] = useState("");
 
-  const isPrivileged = user?.role === "super_admin" || user?.role === "baak";
-
   const [submitting, setSubmitting] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [loaded, setLoaded] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
+  const isPrivileged = user?.role === "super_admin" || user?.role === "baak";
+  // Aturan bisnis: arsip mahasiswa wajib publik dan diverifikasi BAAK.
+  const isStudent = user?.role === "mahasiswa";
+
   useEffect(() => {
-    if (isOpen) {
-      setError(null);
-      setFieldErrors({});
-      loadMetadata();
-      if (user?.prodi?.id) {
-        setProdiId(user.prodi.id);
-      }
-    } else {
-      // reset form
-      setFile(null);
-      setTitle("");
-      setCategoryId("");
-      setVisibility("private");
-      setDescription("");
-      setArchivedAt("");
-      setSubjectUserId("");
-      setProdiId(user?.prodi?.id || "");
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, user]);
+    if (!isOpen) return;
+    setFile(null);
+    setTitle("");
+    setDescription("");
+    setArchivedAt("");
+    setSubjectUserId("");
+    setVisibility(isStudent ? "public" : "private");
+    setProdiId(user?.prodi?.id || "");
+    setError(null);
+    setFieldErrors({});
+    setProgress(0);
+    setLoaded(0);
 
-  const loadMetadata = async () => {
-    setLoadingMeta(true);
-    try {
-      const [catRes, prodiRes] = await Promise.all([
-        api.get<Category[]>("/api/v1/documents/categories"),
-        api.get<Prodi[]>("/api/v1/users/prodi"),
-      ]);
+    Promise.all([api.get<Category[]>("/api/v1/documents/categories"), api.get<Prodi[]>("/api/v1/users/prodi")])
+      .then(([catRes, prodiRes]) => {
+        const role = user?.role || "";
+        const allowed = (catRes.data || []).filter(
+          (c) => !c.allowed_roles || c.allowed_roles.length === 0 || c.allowed_roles.includes(role),
+        );
+        setCategories(allowed);
+        setCategoryId(allowed[0]?.id ?? "");
+        setProdis((prodiRes.data || []).filter((p) => p.is_active !== false));
+      })
+      .catch(() => toast.error("Gagal memuat kategori dan program studi."));
+  }, [isOpen, user, isStudent]);
 
-      const allCats = catRes.data || [];
-      // Filter category by allowed_roles
-      const userRole = user?.role || "";
-      const filteredCats = allCats.filter((cat: any) => {
-        const roles = cat.allowed_roles || cat.AllowedRoles;
-        if (!roles || roles.length === 0) return true;
-        return roles.includes(userRole);
-      });
-
-      setCategories(filteredCats);
-      setProdis(prodiRes.data || []);
-      if (filteredCats.length > 0 && !categoryId) {
-        const firstId = filteredCats[0].id ?? (filteredCats[0] as any).ID;
-        if (firstId) {
-          setCategoryId(firstId);
-        }
-      }
-    } catch (err: any) {
-      console.error("Gagal memuat kategori:", err);
-    } finally {
-      setLoadingMeta(false);
-    }
-  };
-
-  if (!isOpen) return null;
-
-  const validateFile = (selectedFile: File): string | null => {
-    const ext = "." + selectedFile.name.split(".").pop()?.toLowerCase();
+  const pickFile = (f: File) => {
+    const ext = f.name.split(".").pop()?.toLowerCase() || "";
     if (!ALLOWED_EXTS.includes(ext)) {
-      return `Format berkas "${ext}" tidak diizinkan. Format yang didukung: ${ALLOWED_EXTS.join(", ")}`;
+      setError(`Format .${ext} tidak didukung. Gunakan PDF, DOCX, XLSX, PPTX, ZIP, PNG, atau JPG.`);
+      return;
     }
-    if (selectedFile.size > MAX_FILE_SIZE) {
-      return `Ukuran berkas (${(selectedFile.size / (1024 * 1024)).toFixed(2)} MB) melebihi batas maksimal 10 MB.`;
+    if (f.size > MAX_FILE_SIZE) {
+      setError(`Ukuran berkas ${formatBytes(f.size)} melebihi batas 10 MB.`);
+      return;
     }
-    return null;
+    setError(null);
+    setFile(f);
+    if (!title) setTitle(f.name.replace(/\.[^/.]+$/, ""));
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const selected = e.target.files[0];
-      const err = validateFile(selected);
-      if (err) {
-        setError(err);
-        setFile(null);
-      } else {
-        setError(null);
-        setFile(selected);
-        if (!title) {
-          // prefill title from file name without extension
-          const nameWithoutExt = selected.name.replace(/\.[^/.]+$/, "");
-          setTitle(nameWithoutExt);
-        }
-      }
-    }
-  };
-
-  const handleDrag = (e: React.DragEvent) => {
+  const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
-    e.stopPropagation();
-    if (e.type === "dragenter" || e.type === "dragover") {
-      setDragActive(true);
-    } else if (e.type === "dragleave") {
-      setDragActive(false);
-    }
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
     setDragActive(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const selected = e.dataTransfer.files[0];
-      const err = validateFile(selected);
-      if (err) {
-        setError(err);
-        setFile(null);
-      } else {
-        setError(null);
-        setFile(selected);
-        if (!title) {
-          setTitle(selected.name.replace(/\.[^/.]+$/, ""));
-        }
-      }
+    const f = e.dataTransfer.files?.[0];
+    if (f) pickFile(f);
+  };
+
+  const handleClose = () => {
+    if (submitting) {
+      abortRef.current?.abort();
     }
+    onClose();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setFieldErrors({});
+    const fe: Record<string, string> = {};
+    if (!file) fe.file = "Pilih berkas yang akan diunggah.";
+    if (!title.trim()) fe.title = "Judul berkas wajib diisi.";
+    if (!categoryId) fe.category_id = "Kategori wajib dipilih.";
+    if (isPrivileged && !subjectUserId && !prodiId) fe.prodi_id = "Program studi wajib dipilih.";
+    setFieldErrors(fe);
+    if (Object.keys(fe).length > 0 || !file) return;
 
-    if (!file) {
-      setError("Silakan pilih berkas yang akan diunggah.");
-      return;
-    }
-    if (!title.trim()) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        title: "Judul berkas wajib diisi.",
-      }));
-      return;
-    }
-    if (!categoryId) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        category_id: "Kategori berkas wajib dipilih.",
-      }));
-      return;
-    }
-    if (isPrivileged && !subjectUserId && !prodiId) {
-      setFieldErrors((prev) => ({
-        ...prev,
-        prodi_id: "Program studi wajib dipilih untuk arsip fakultas/admin.",
-      }));
-      setError("Silakan pilih Program Studi terlebih dahulu.");
-      return;
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("title", title.trim());
+    fd.append("category_id", String(categoryId));
+    fd.append("visibility", isStudent ? "public" : visibility);
+    if (description.trim()) fd.append("description", description.trim());
+    if (prodiId) fd.append("prodi_id", String(prodiId));
+    if (isPrivileged) {
+      if (subjectUserId.trim()) fd.append("subject_user_id", subjectUserId.trim());
+      if (archivedAt) fd.append("archived_at", archivedAt);
     }
 
     setSubmitting(true);
+    setProgress(0);
+    abortRef.current = new AbortController();
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("title", title.trim());
-      formData.append("category_id", String(categoryId));
-      formData.append("visibility", visibility);
-      if (description.trim()) {
-        formData.append("description", description.trim());
-      }
-      if (prodiId) {
-        formData.append("prodi_id", String(prodiId));
-      }
-      if (isPrivileged) {
-        if (subjectUserId.trim()) {
-          formData.append("subject_user_id", subjectUserId.trim());
-        }
-        if (archivedAt) {
-          formData.append("archived_at", archivedAt);
-        }
-      }
-
-      await api.postForm("/api/v1/documents", formData);
-
+      const res = await uploadWithProgress("/api/v1/documents", fd, (pct, l) => {
+        setProgress(pct);
+        setLoaded(l);
+      }, abortRef.current.signal);
+      toast.success(res.message || "Berkas berhasil diunggah", {
+        description: res.data?.verification_status === "pending" ? "Menunggu verifikasi BAAK sebelum tampil publik." : title.trim(),
+      });
       onSuccess();
       onClose();
     } catch (err: any) {
-      console.error("Gagal unggah dokumen:", err);
-      if (err.data?.errors) {
-        setFieldErrors(err.data.errors);
+      if (err?.aborted) {
+        toast.message("Unggahan dibatalkan.");
+        return;
       }
-      const backendMsg = err.data?.message || err.message;
-      setError(
-        backendMsg ||
-          "Gagal mengunggah berkas. Periksa kembali isian formulir.",
-      );
+      if (err?.errors) {
+        const mapped: Record<string, string> = {};
+        Object.entries(err.errors as Record<string, string[] | string>).forEach(([k, v]) => {
+          mapped[k] = Array.isArray(v) ? v[0] : v;
+        });
+        setFieldErrors(mapped);
+      }
+      const msg = errMessage(err, "Gagal mengunggah berkas.");
+      setError(msg);
+      toast.error("Unggahan gagal", { description: msg });
     } finally {
       setSubmitting(false);
+      abortRef.current = null;
     }
   };
 
+  const fieldError = (k: string) =>
+    fieldErrors[k] ? <p className="mt-1 text-xs text-red-600">{fieldErrors[k]}</p> : null;
+
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/50">
-          <div>
-            <h3 className="text-lg font-bold text-slate-800">
-              Unggah Berkas Digital
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Simpan dokumen ke sistem arsip digital Fakultas FITE
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors"
-          >
-            <X className="w-5 h-5" />
+    <Modal
+      open={isOpen}
+      onClose={handleClose}
+      title="Unggah berkas"
+      description="Simpan dokumen ke arsip digital FITE. Maksimal 10 MB per berkas."
+      size="lg"
+      dismissible={!submitting}
+      footer={
+        <>
+          <button type="button" className="btn-secondary" onClick={handleClose}>
+            {submitting ? "Batalkan unggahan" : "Batal"}
           </button>
-        </div>
+          <button type="submit" form="upload-form" className="btn-primary" disabled={submitting}>
+            <UploadCloud className="h-4 w-4" />
+            {submitting ? `Mengunggah ${progress}%` : "Unggah"}
+          </button>
+        </>
+      }
+    >
+      <form id="upload-form" onSubmit={handleSubmit} className="space-y-5">
+        {error && (
+          <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
 
-        {/* Content */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5">
-          {error && (
-            <div className="p-3.5 rounded-xl bg-red-50 border border-red-200 flex items-start gap-3 text-red-700 text-sm">
-              <AlertCircle className="w-5 h-5 flex-shrink-0 mt-0.5" />
-              <span>{error}</span>
+        {/* Zona berkas */}
+        {file ? (
+          <div className="rounded-lg border border-slate-200 p-3">
+            <div className="flex items-center gap-3">
+              <FileIcon ext={file.name.split(".").pop() || ""} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-medium text-slate-900">{file.name}</p>
+                <p className="data-mono">
+                  {submitting ? `${formatBytes(loaded)} / ${formatBytes(file.size)}` : formatBytes(file.size)}
+                </p>
+              </div>
+              {!submitting && (
+                <button type="button" className="btn-icon" onClick={() => setFile(null)} aria-label="Ganti berkas">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
-          )}
-
-          {/* Drag & Drop File Zone */}
+            {submitting && (
+              <div className="mt-3">
+                <div
+                  className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100"
+                  role="progressbar"
+                  aria-valuenow={progress}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                >
+                  <div
+                    className="h-full rounded-full bg-accent-600 transition-[width] duration-150 ease-out"
+                    style={{ width: `${progress}%` }}
+                  />
+                </div>
+                <p className="mt-1.5 flex justify-between text-xs text-slate-500">
+                  <span>{progress < 100 ? "Mengirim ke server…" : "Memproses dan memindai berkas…"}</span>
+                  <span className="font-mono">{progress}%</span>
+                </p>
+              </div>
+            )}
+          </div>
+        ) : (
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-              Pilih Berkas <span className="text-red-500">*</span>
-            </label>
-            <div
-              onDragEnter={handleDrag}
-              onDragOver={handleDrag}
-              onDragLeave={handleDrag}
-              onDrop={handleDrop}
+            <button
+              type="button"
+              onDragEnter={(e) => {
+                e.preventDefault();
+                setDragActive(true);
+              }}
+              onDragOver={(e) => e.preventDefault()}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={onDrop}
               onClick={() => fileInputRef.current?.click()}
-              className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
+              className={`flex w-full flex-col items-center rounded-lg border border-dashed px-4 py-8 text-center transition-colors ${
                 dragActive
-                  ? "border-indigo-500 bg-indigo-50/50"
-                  : file
-                    ? "border-emerald-400 bg-emerald-50/30"
-                    : "border-slate-300 hover:border-indigo-400 bg-slate-50/50 hover:bg-slate-50"
+                  ? "border-accent-500 bg-accent-50"
+                  : fieldErrors.file
+                    ? "border-red-300 bg-red-50/40"
+                    : "border-slate-300 hover:border-accent-400 hover:bg-slate-50"
               }`}
             >
-              <input
-                ref={fileInputRef}
-                type="file"
-                className="hidden"
-                accept={ALLOWED_EXTS.join(",")}
-                onChange={handleFileChange}
-              />
-              {file ? (
-                <div className="flex items-center justify-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <div className="text-left">
-                    <p className="text-sm font-semibold text-slate-800 line-clamp-1">
-                      {file.name}
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {(file.size / (1024 * 1024)).toFixed(2)} MB • Klik untuk
-                      ganti
-                    </p>
-                  </div>
-                  <CheckCircle2 className="w-5 h-5 text-emerald-500 ml-auto" />
-                </div>
-              ) : (
-                <div className="flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
-                    <UploadCloud className="w-6 h-6" />
-                  </div>
-                  <p className="text-sm font-medium text-slate-700">
-                    Tarik dan lepaskan berkas di sini, atau{" "}
-                    <span className="text-indigo-600 font-semibold underline">
-                      pilih dari perangkat
-                    </span>
-                  </p>
-                  <p className="text-xs text-slate-400 mt-1">
-                    PDF, DOCX, XLSX, PPTX, ZIP, PNG, JPG (Maks. 10 MB)
-                  </p>
-                </div>
-              )}
-            </div>
+              <UploadCloud className="h-7 w-7 text-accent-600" />
+              <span className="mt-2 text-sm font-medium text-slate-800">Tarik berkas ke sini atau klik untuk memilih</span>
+              <span className="mt-1 font-mono text-xs text-slate-500">PDF · DOCX · XLSX · PPTX · ZIP · PNG · JPG — maks. 10 MB</span>
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="hidden"
+              accept={ALLOWED_EXTS.map((e) => "." + e).join(",")}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) pickFile(f);
+                e.target.value = "";
+              }}
+            />
+            {fieldError("file")}
           </div>
+        )}
 
-          {/* Title & Category Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Judul Berkas <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Contoh: Surat Keputusan Pembimbing Skripsi"
-                className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 ${
-                  fieldErrors.title
-                    ? "border-red-300 focus:ring-red-200"
-                    : "border-slate-300 focus:ring-indigo-200 focus:border-indigo-500"
-                }`}
-                required
-              />
-              {fieldErrors.title && (
-                <p className="text-xs text-red-500 mt-1">{fieldErrors.title}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Kategori Berkas <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(Number(e.target.value))}
-                disabled={loadingMeta}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-500"
-                required
-              >
-                <option value="" disabled>
-                  Pilih Kategori
-                </option>
-                {categories.map((cat: any) => {
-                  const catId = cat.id ?? cat.ID;
-                  const catName =
-                    cat.name ||
-                    cat.Name ||
-                    cat.nama_kategori ||
-                    cat.nama ||
-                    `Kategori ${catId}`;
-                  const catCode = cat.code || cat.Code || cat.kode;
-                  return (
-                    <option key={catId} value={catId}>
-                      {catName}{catCode ? ` (${catCode})` : ""}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          </div>
-
-          {/* Program Studi Selector for Privileged / Users without fixed prodi */}
-          {(!user?.prodi?.id || isPrivileged) && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                Program Studi{" "}
-                {isPrivileged && !subjectUserId && (
-                  <span className="text-red-500">*</span>
-                )}
-              </label>
-              <select
-                value={prodiId}
-                onChange={(e) =>
-                  setProdiId(e.target.value ? Number(e.target.value) : "")
-                }
-                disabled={loadingMeta}
-                className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 ${
-                  fieldErrors.prodi_id
-                    ? "border-red-300 focus:ring-red-200"
-                    : "border-slate-300 focus:ring-indigo-200 focus:border-indigo-500"
-                }`}
-              >
-                <option value="">
-                  {subjectUserId
-                    ? "-- Otomatis mengikuti prodi pemilik subjek (opsional) --"
-                    : "-- Pilih Program Studi --"}
-                </option>
-                {prodis.map((p: any) => {
-                  const pId = p.id ?? p.ID;
-                  const pName =
-                    p.name || p.Name || p.nama_prodi || p.nama || `Prodi ${pId}`;
-                  const pCode = (p.code || p.Code || p.kode || "").toUpperCase();
-                  return (
-                    <option key={pId} value={pId}>
-                      {pName}{pCode ? ` (${pCode})` : ""}
-                    </option>
-                  );
-                })}
-              </select>
-              {fieldErrors.prodi_id && (
-                <p className="text-xs text-red-500 mt-1">
-                  {fieldErrors.prodi_id}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Privileged Archival Configuration (BAAK & Super Admin - UC-23) */}
-          {isPrivileged && (
-            <div className="p-4 rounded-xl bg-indigo-50/40 border border-indigo-100 space-y-3">
-              <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-indigo-600" />
-                <span className="text-xs font-bold text-indigo-950 uppercase tracking-wider">
-                  Pengaturan Khusus BAAK & Admin (Arsip Atas Nama & Retroaktif)
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Subject User ID */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    ID Pengguna Sivitas (Subjek Pemilik)
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={subjectUserId}
-                    onChange={(e) => setSubjectUserId(e.target.value)}
-                    placeholder="Contoh: 8 (Kosongkan jika atas nama sendiri)"
-                    className={`w-full px-3.5 py-2 rounded-lg border text-sm text-slate-800 bg-white placeholder-slate-400 focus:outline-none focus:ring-2 ${
-                      fieldErrors.subject_user_id
-                        ? "border-red-300 focus:ring-red-200"
-                        : "border-slate-300 focus:ring-indigo-200 focus:border-indigo-500"
-                    }`}
-                  />
-                  {fieldErrors.subject_user_id ? (
-                    <p className="text-xs text-red-500 mt-1">
-                      {fieldErrors.subject_user_id}
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      ID mahasiswa/dosen sasaran untuk pengarsipan oleh BAAK.
-                    </p>
-                  )}
-                </div>
-
-                {/* Tanggal Arsip Retroaktif */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Tanggal Arsip Retroaktif (Lampau)
-                  </label>
-                  <input
-                    type="date"
-                    value={archivedAt}
-                    max={new Date().toISOString().split("T")[0]}
-                    onChange={(e) => setArchivedAt(e.target.value)}
-                    className={`w-full px-3.5 py-2 rounded-lg border text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 ${
-                      fieldErrors.archived_at
-                        ? "border-red-300 focus:ring-red-200"
-                        : "border-slate-300 focus:ring-indigo-200 focus:border-indigo-500"
-                    }`}
-                  />
-                  {fieldErrors.archived_at ? (
-                    <p className="text-xs text-red-500 mt-1">
-                      {fieldErrors.archived_at}
-                    </p>
-                  ) : (
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Kosongkan jika diarsipkan per tanggal hari ini.
-                    </p>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Visibility Option */}
+        <fieldset disabled={submitting} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
-              Akses & Visibilitas
+            <label className="field-label" htmlFor="up-title">
+              Judul berkas
             </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label
-                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
-                  visibility === "private"
-                    ? "border-indigo-600 bg-indigo-50/40 text-slate-900 ring-1 ring-indigo-600"
-                    : "border-slate-200 hover:border-slate-300 text-slate-600"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="visibility"
-                  value="private"
-                  checked={visibility === "private"}
-                  onChange={() => setVisibility("private")}
-                  className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
-                />
-                <div>
-                  <span className="block text-sm font-semibold text-slate-800">
-                    Internal / Terbatas
-                  </span>
-                  <span className="block text-xs text-slate-500 mt-0.5">
-                    Hanya dapat diakses oleh pihak berwenang sesuai hak akses
-                    peran.
-                  </span>
-                </div>
-              </label>
+            <input id="up-title" className="input" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={255} />
+            {fieldError("title")}
+          </div>
 
-              <label
-                className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
-                  visibility === "public"
-                    ? "border-indigo-600 bg-indigo-50/40 text-slate-900 ring-1 ring-indigo-600"
-                    : "border-slate-200 hover:border-slate-300 text-slate-600"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="visibility"
-                  value="public"
-                  checked={visibility === "public"}
-                  onChange={() => setVisibility("public")}
-                  className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
-                />
-                <div>
-                  <span className="block text-sm font-semibold text-slate-800">
-                    Publik (Explorer)
-                  </span>
-                  <span className="block text-xs text-slate-500 mt-0.5">
-                    Dapat dilihat publik setelah diverifikasi BAAK/Admin.
-                  </span>
-                </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="field-label" htmlFor="up-cat">
+                Kategori
               </label>
+              <select
+                id="up-cat"
+                className="select"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : "")}
+              >
+                {categories.length === 0 && <option value="">Tidak ada kategori untuk peran Anda</option>}
+                {categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              {fieldError("category_id")}
             </div>
 
-            {visibility === "public" && (
-              <div className="mt-3 p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-amber-800 text-xs">
-                <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
-                <span>
-                  <strong>Perhatian:</strong> Berkas bertanda <em>Publik</em>{" "}
-                  akan berstatus{" "}
-                  <code className="bg-amber-100 text-amber-900 px-1 py-0.5 rounded font-mono">
-                    menunggu verifikasi
-                  </code>
-                  . Berkas tidak akan langsung muncul di katalog publik sebelum
-                  disetujui oleh BAAK atau Super Admin.
-                </span>
+            {(!user?.prodi?.id || isPrivileged) && (
+              <div>
+                <label className="field-label" htmlFor="up-prodi">
+                  Program studi
+                </label>
+                <select
+                  id="up-prodi"
+                  className="select"
+                  value={prodiId}
+                  onChange={(e) => setProdiId(e.target.value ? Number(e.target.value) : "")}
+                >
+                  <option value="">{subjectUserId ? "Ikuti prodi pemilik" : "Pilih program studi"}</option>
+                  {prodis.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.code} — {p.name}
+                    </option>
+                  ))}
+                </select>
+                {fieldError("prodi_id")}
               </div>
             )}
           </div>
 
-          {/* Description & Optional Fields */}
+          {/* Visibilitas */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-              Deskripsi Berkas (Opsional)
+            <span className="field-label">Visibilitas</span>
+            {isStudent ? (
+              <div className="flex items-start gap-3 rounded-lg border border-accent-200 bg-accent-50 px-3.5 py-3">
+                <Info className="mt-0.5 h-4 w-4 shrink-0 text-accent-700" />
+                <div className="text-sm">
+                  <p className="font-medium text-accent-900">Publik (Menunggu Verifikasi BAAK)</p>
+                  <p className="mt-0.5 text-accent-800/80">
+                    Berkas mahasiswa otomatis diajukan sebagai arsip publik. Selama menunggu verifikasi, berkas hanya
+                    terlihat oleh Anda, BAAK, dan Super Admin.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2" role="radiogroup">
+                {(
+                  [
+                    { v: "private", icon: Lock, label: "Privat", hint: "Hanya sesuai hak akses peran." },
+                    { v: "public", icon: Globe2, label: "Publik", hint: "Tampil di Explorer Publik setelah disetujui BAAK." },
+                  ] as const
+                ).map((o) => (
+                  <label
+                    key={o.v}
+                    className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3.5 py-3 transition-colors ${
+                      visibility === o.v ? "border-accent-500 bg-accent-50/60" : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="visibility"
+                      className="mt-1 accent-accent-600"
+                      checked={visibility === o.v}
+                      onChange={() => setVisibility(o.v)}
+                    />
+                    <span className="text-sm">
+                      <span className="flex items-center gap-1.5 font-medium text-slate-900">
+                        <o.icon className="h-3.5 w-3.5" /> {o.label}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-slate-500">{o.hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="field-label" htmlFor="up-desc">
+              Deskripsi <span className="font-normal text-slate-400">(opsional)</span>
             </label>
             <textarea
-              rows={2}
+              id="up-desc"
+              className="input min-h-[72px]"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Catatan tambahan mengenai berkas ini..."
-              className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-500"
+              maxLength={2000}
             />
           </div>
 
-          {/* Footer Actions */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              className="px-4 py-2.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              Batal
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || !file}
-              className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm shadow-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
-            >
-              {submitting ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Mengunggah...</span>
-                </>
-              ) : (
-                <span>Unggah Berkas</span>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+          {isPrivileged && (
+            <div className="grid gap-4 border-t border-slate-200 pt-4 sm:grid-cols-2">
+              <div>
+                <label className="field-label" htmlFor="up-subject">
+                  ID pengguna subjek <span className="font-normal text-slate-400">(opsional)</span>
+                </label>
+                <input
+                  id="up-subject"
+                  inputMode="numeric"
+                  className="input font-mono"
+                  value={subjectUserId}
+                  onChange={(e) => setSubjectUserId(e.target.value.replace(/\D/g, ""))}
+                  placeholder="mis. 12"
+                />
+                {fieldError("subject_user_id") || (
+                  <p className="mt-1 text-xs text-slate-500">Arsipkan atas nama mahasiswa, dosen, atau kaprodi.</p>
+                )}
+              </div>
+              <div>
+                <label className="field-label" htmlFor="up-archived">
+                  Tanggal arsip <span className="font-normal text-slate-400">(opsional)</span>
+                </label>
+                <input
+                  id="up-archived"
+                  type="date"
+                  className="input font-mono"
+                  value={archivedAt}
+                  max={new Date().toISOString().slice(0, 10)}
+                  onChange={(e) => setArchivedAt(e.target.value)}
+                />
+                {fieldError("archived_at")}
+              </div>
+            </div>
+          )}
+        </fieldset>
+      </form>
+    </Modal>
   );
 }
