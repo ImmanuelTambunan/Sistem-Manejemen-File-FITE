@@ -493,12 +493,12 @@ func TestTS_VER_Granular(t *testing.T) {
 			t.Errorf("expected reason '%s', got '%v'", reasonText, data["reason"])
 		}
 
-		// Verify database document state: reset to private and rejected
+		// Berkas mahasiswa tetap publik (wajib publik) namun berstatus rejected
 		var doc domain.Document
 		if err := ctx.DB.First(&doc, rejectedDocID).Error; err != nil {
 			t.Fatalf("query rejected doc: %v", err)
 		}
-		if doc.Visibility != "private" || doc.VerificationStatus == nil || *doc.VerificationStatus != "rejected" {
+		if doc.Visibility != "public" || doc.VerificationStatus == nil || *doc.VerificationStatus != "rejected" {
 			t.Errorf("document state mismatch: visibility=%s, status=%v", doc.Visibility, doc.VerificationStatus)
 		}
 	})
@@ -705,7 +705,7 @@ func TestTS_VER_Granular(t *testing.T) {
 
 	// TC-VER-16: Pengunggah mengembalikan visibilitas dari Public ke Private saat masih pending
 	// -> Berkas keluar dari antrean; tidak ada verifikasi atau notifikasi menggantung
-	t.Run("TC-VER-16_UploaderRevertsPendingPublicToPrivateRemovesQueueAndNotifications", func(t *testing.T) {
+	t.Run("TC-VER-16_MahasiswaCannotRevertPendingToPrivateButAdminCanRemovesQueue", func(t *testing.T) {
 		docID, verID := doUploadDocPublic(t, ctx, ctx.Tokens["budi@del.ac.id"], "Doc to Cancel While Pending", "14")
 
 		// Verify pending verification exists
@@ -714,9 +714,17 @@ func TestTS_VER_Granular(t *testing.T) {
 			t.Fatalf("verification not found: %v", err)
 		}
 
-		// Owner switches visibility back to private
+		// Mahasiswa pemilik tidak boleh menjadikannya privat (wajib publik) -> 403
 		visURL := fmt.Sprintf("/api/v1/documents/%d/visibility", docID)
-		w, res := doVerReqJSON(ctx.Engine, http.MethodPatch, visURL, ctx.Tokens["budi@del.ac.id"], map[string]string{
+		wMhs, _ := doVerReqJSON(ctx.Engine, http.MethodPatch, visURL, ctx.Tokens["budi@del.ac.id"], map[string]string{
+			"visibility": "private",
+		})
+		if wMhs.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 when mahasiswa reverts to private, got %d", wMhs.Code)
+		}
+
+		// Super Admin tetap dapat menariknya menjadi privat
+		w, res := doVerReqJSON(ctx.Engine, http.MethodPatch, visURL, ctx.Tokens["admin@del.ac.id"], map[string]string{
 			"visibility": "private",
 		})
 		if w.Code != http.StatusOK {
@@ -752,7 +760,7 @@ func TestTS_VER_Granular(t *testing.T) {
 	})
 
 	// TC-VER-17: Berkas approved diubah menjadi Private oleh pemilik -> Berkas hilang dari explorer publik; verifikasi lama dibersihkan
-	t.Run("TC-VER-17_ApprovedDocumentRevertedToPrivateRemovedFromPublicExplorer", func(t *testing.T) {
+	t.Run("TC-VER-17_ApprovedMahasiswaDocRevertedByAdminRemovedFromPublicExplorer", func(t *testing.T) {
 		// 1. Upload public and approve
 		docID, verID := doUploadDocPublic(t, ctx, ctx.Tokens["budi@del.ac.id"], "Doc Approved Then Reverted To Private", "14")
 		urlVer := fmt.Sprintf("/api/v1/verifications/%d", verID)
@@ -761,9 +769,12 @@ func TestTS_VER_Granular(t *testing.T) {
 			t.Fatalf("approve failed: %d", wApp.Code)
 		}
 
-		// 2. Owner changes visibility to private
+		// 2. Mahasiswa pemilik ditolak (403), Super Admin yang menariknya menjadi privat
 		visURL := fmt.Sprintf("/api/v1/documents/%d/visibility", docID)
-		wPriv, resPriv := doVerReqJSON(ctx.Engine, http.MethodPatch, visURL, ctx.Tokens["budi@del.ac.id"], map[string]string{"visibility": "private"})
+		if wMhs, _ := doVerReqJSON(ctx.Engine, http.MethodPatch, visURL, ctx.Tokens["budi@del.ac.id"], map[string]string{"visibility": "private"}); wMhs.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 for mahasiswa, got %d", wMhs.Code)
+		}
+		wPriv, resPriv := doVerReqJSON(ctx.Engine, http.MethodPatch, visURL, ctx.Tokens["admin@del.ac.id"], map[string]string{"visibility": "private"})
 		if wPriv.Code != http.StatusOK {
 			t.Fatalf("change visibility to private failed: %d %v", wPriv.Code, resPriv)
 		}

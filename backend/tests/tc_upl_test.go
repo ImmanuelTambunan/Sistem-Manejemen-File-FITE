@@ -338,9 +338,9 @@ func TestTS_UPL_Granular(t *testing.T) {
 	sc := setupUploadSuite(t)
 
 	// -------------------------------------------------------------------------
-	// TC-UPL-01: MHS mengunggah valid-9mb.pdf, kategori "Proposal TA/PA", tanpa field visibilitas
+	// TC-UPL-01: MHS mengunggah valid-9mb.pdf, kategori "Proposal TA/PA", tanpa field visibilitas -> dipaksa publik + pending
 	// -------------------------------------------------------------------------
-	t.Run("TC-UPL-01_MahasiswaUploadValidPDFPrivate", func(t *testing.T) {
+	t.Run("TC-UPL-01_MahasiswaUploadValidPDFForcedPublicPending", func(t *testing.T) {
 		token := sc.Tokens["budi@del.ac.id"]
 		pdf9MB := genPDF(9 * 1024 * 1024)
 		w := sc.doUpload(t, token, map[string]string{
@@ -355,13 +355,24 @@ func TestTS_UPL_Granular(t *testing.T) {
 			Data map[string]any `json:"data"`
 		}
 		_ = json.Unmarshal(w.Body.Bytes(), &res)
-		if res.Data["visibility"] != "private" {
-			t.Errorf("expected visibility=private, got %v", res.Data["visibility"])
+		// Aturan bisnis: unggahan mahasiswa selalu publik + menunggu verifikasi BAAK
+		if res.Data["visibility"] != "public" {
+			t.Errorf("expected visibility=public, got %v", res.Data["visibility"])
 		}
-		if res.Data["verification_status"] != nil {
-			t.Errorf("expected verification_status=nil, got %v", res.Data["verification_status"])
+		if res.Data["verification_status"] != "pending" {
+			t.Errorf("expected verification_status=pending, got %v", res.Data["verification_status"])
 		}
 		docID := uint(res.Data["id"].(float64))
+		var vc int64
+		sc.DB.Model(&domain.Verification{}).Where("document_id = ? AND status = ?", docID, "pending").Count(&vc)
+		if vc != 1 {
+			t.Errorf("expected 1 pending verification row, got %d", vc)
+		}
+		var nc int64
+		sc.DB.Model(&domain.Notification{}).Where("type = ?", "verification_pending").Count(&nc)
+		if nc == 0 {
+			t.Errorf("expected verification_pending notifications for BAAK/SA")
+		}
 
 		var doc domain.Document
 		if err := sc.DB.First(&doc, docID).Error; err != nil {

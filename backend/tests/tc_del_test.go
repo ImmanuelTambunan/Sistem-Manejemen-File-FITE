@@ -413,11 +413,11 @@ func TestTS_DEL_Granular(t *testing.T) {
 		dsnToken := ctx.Tokens["dosen.if@del.ac.id"]
 		docID := uploadDocForm(t, ctx, mhsToken, "Berkas Budi Mahasiswa IF 05", "14", "private", "")
 
-		// Verify DSN-IF CAN view it
+		// Berkas mahasiswa dipaksa publik+pending: DSN-IF belum boleh melihatnya sebelum disetujui
 		url := fmt.Sprintf("/api/v1/documents/%d", docID)
 		wGet := doDelReq(ctx.Engine, http.MethodGet, url, dsnToken)
-		if wGet.Code != http.StatusOK {
-			t.Fatalf("precondition failed: DSN-IF should be able to view MHS-IF doc, got %d", wGet.Code)
+		if wGet.Code != http.StatusForbidden {
+			t.Fatalf("precondition failed: DSN-IF must not view pending MHS-IF doc, got %d", wGet.Code)
 		}
 
 		// DSN-IF tries to delete it
@@ -507,11 +507,11 @@ func TestTS_DEL_Granular(t *testing.T) {
 		mhsToken := ctx.Tokens["budi@del.ac.id"]
 		docID := uploadDocForm(t, ctx, mhsToken, "Proposal Mahasiswa Dekan View Only", "14", "private", "")
 
-		// Verify Dekan CAN view it
+		// Berkas mahasiswa pending hanya terlihat pemilik, BAAK, dan SA
 		url := fmt.Sprintf("/api/v1/documents/%d", docID)
 		wGet := doDelReq(ctx.Engine, http.MethodGet, url, dknToken)
-		if wGet.Code != http.StatusOK {
-			t.Fatalf("precondition failed: Dekan should view all faculty docs, got %d", wGet.Code)
+		if wGet.Code != http.StatusForbidden {
+			t.Fatalf("precondition failed: Dekan must not view pending mahasiswa doc, got %d", wGet.Code)
 		}
 
 		// Dekan tries to delete it

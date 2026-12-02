@@ -23,10 +23,12 @@ export default function RootPage() {
   }, [user, loading, router]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50">
+    <div className="flex min-h-screen items-center justify-center bg-canvas" role="status" aria-label="Memuat SIFITE">
       <div className="flex flex-col items-center gap-3">
-        <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm text-slate-500 font-medium">Memuat SIFITE...</p>
+        <span className="flex h-10 w-10 items-center justify-center rounded-md bg-navy font-heading text-sm font-extrabold text-white">
+          FI
+        </span>
+        <div className="skeleton h-1.5 w-28 rounded-full" />
       </div>
     </div>
   );

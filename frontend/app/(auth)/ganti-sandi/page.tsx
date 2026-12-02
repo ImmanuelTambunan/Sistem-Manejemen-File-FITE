@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { apiFetch } from "@/lib/api";
 import { KeyRound, Check, X, ShieldAlert, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 export default function GantiSandiPage() {
-  const { user, refreshUser } = useAuth();
+  const { user, loading: authLoading, refreshUser, logout } = useAuth();
   const router = useRouter();
 
   const [currentPassword, setCurrentPassword] = useState("");
@@ -18,10 +19,10 @@ export default function GantiSandiPage() {
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user && !user.must_change_password) {
-      router.push("/dashboard");
-    }
-  }, [user, router]);
+    if (authLoading) return;
+    if (!user) router.push("/login");
+    else if (!user.must_change_password && !successMessage) router.push("/dashboard");
+  }, [user, authLoading, router, successMessage]);
 
   // Real-time validations
   const hasMinLength = password.length >= 8;
@@ -57,11 +58,10 @@ export default function GantiSandiPage() {
         }),
       });
 
-      setSuccessMessage("Kata sandi berhasil diperbarui! Mengalihkan ke dashboard...");
+      setSuccessMessage("Kata sandi diperbarui. Mengalihkan ke dashboard…");
+      toast.success("Kata sandi berhasil diperbarui", { description: "Selamat datang di SIFITE." });
       await refreshUser();
-      setTimeout(() => {
-        router.push("/dashboard");
-      }, 1000);
+      router.push("/dashboard");
     } catch (err: any) {
       setErrorMessage(err.message || "Gagal mengubah kata sandi.");
     } finally {
@@ -69,110 +69,122 @@ export default function GantiSandiPage() {
     }
   };
 
+  if (authLoading || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
+        <div className="w-full max-w-md space-y-4">
+          <div className="skeleton h-7 w-48" />
+          <div className="skeleton h-10" />
+          <div className="skeleton h-10" />
+          <div className="skeleton h-10" />
+        </div>
+      </div>
+    );
+  }
+
+  const rules: [boolean, string][] = [
+    [hasMinLength, "Minimal 8 karakter"],
+    [hasUpper, "Huruf besar (A–Z)"],
+    [hasLower, "Huruf kecil (a–z)"],
+    [hasDigit, "Angka (0–9)"],
+    [isDifferent, "Berbeda dari sandi lama"],
+    [isConfirmed, "Konfirmasi cocok"],
+  ];
+
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
-      <div className="max-w-md w-full bg-white rounded-3xl p-8 shadow-xl border border-slate-200/80">
-        <div className="text-center mb-6">
-          <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
-            <KeyRound className="w-7 h-7" />
-          </div>
-          <h1 className="text-2xl font-bold text-slate-900">Perbarui Kata Sandi</h1>
-          <p className="text-slate-500 text-sm mt-1">
-            Untuk keamanan akun Anda, silakan ubah kata sandi awal sebelum melanjutkan.
-          </p>
-        </div>
-
-        <div className="mb-6 p-4 rounded-2xl bg-amber-50 border border-amber-200/80 text-amber-800 text-xs flex items-start gap-2.5">
-          <ShieldAlert className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-600" />
-          <span>
-            Akun baru atau akun yang baru direset wajib mengganti sandi awal agar dapat mengakses berkas dan modul sistem.
+    <div className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
+      <div className="w-full max-w-md">
+        <div className="mb-6 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-navy text-white">
+            <KeyRound className="h-5 w-5" />
           </span>
+          <div>
+            <h1 className="text-xl font-bold">Ganti kata sandi awal</h1>
+            <p className="text-sm text-slate-500">
+              Halo, {user.name}
+              {(user.nim || user.nip) && <span className="ml-1.5 font-mono text-xs">{user.nim || user.nip}</span>}
+            </p>
+          </div>
         </div>
 
-        {errorMessage && (
-          <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
-            {errorMessage}
-          </div>
-        )}
-
-        {successMessage && (
-          <div className="mb-5 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-sm">
-            {successMessage}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Kata Sandi Saat Ini / Sementara
-            </label>
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              required
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+        <div className="surface p-6">
+          <div className="mb-5 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-800">
+            <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>Akun baru atau yang baru direset wajib mengganti sandi sebelum mengakses arsip.</span>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Kata Sandi Baru
-            </label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+          {errorMessage && (
+            <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              {errorMessage}
+            </p>
+          )}
+          {successMessage && (
+            <p className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              {successMessage}
+            </p>
+          )}
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Konfirmasi Kata Sandi Baru
-            </label>
-            <input
-              type="password"
-              value={passwordConfirmation}
-              onChange={(e) => setPasswordConfirmation(e.target.value)}
-              required
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          {/* Password strength checklist */}
-          <div className="p-3.5 bg-slate-50 rounded-xl space-y-1.5 text-xs text-slate-600 border border-slate-100">
-            <div className="flex items-center gap-2">
-              {hasMinLength ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <X className="w-3.5 h-3.5 text-slate-400" />}
-              <span>Minimal 8 karakter</span>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="field-label" htmlFor="cur">
+                Sandi saat ini / sandi awal
+              </label>
+              <input
+                id="cur"
+                type="password"
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                required
+                className="input"
+              />
             </div>
-            <div className="flex items-center gap-2">
-              {hasUpper ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <X className="w-3.5 h-3.5 text-slate-400" />}
-              <span>Memuat huruf besar (A-Z)</span>
+            <div>
+              <label className="field-label" htmlFor="new">
+                Sandi baru
+              </label>
+              <input
+                id="new"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                className="input"
+              />
             </div>
-            <div className="flex items-center gap-2">
-              {hasLower ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <X className="w-3.5 h-3.5 text-slate-400" />}
-              <span>Memuat huruf kecil (a-z)</span>
+            <div>
+              <label className="field-label" htmlFor="confirm">
+                Ulangi sandi baru
+              </label>
+              <input
+                id="confirm"
+                type="password"
+                autoComplete="new-password"
+                value={passwordConfirmation}
+                onChange={(e) => setPasswordConfirmation(e.target.value)}
+                required
+                className="input"
+              />
             </div>
-            <div className="flex items-center gap-2">
-              {hasDigit ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <X className="w-3.5 h-3.5 text-slate-400" />}
-              <span>Memuat angka (0-9)</span>
-            </div>
-            <div className="flex items-center gap-2">
-              {isDifferent ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <X className="w-3.5 h-3.5 text-slate-400" />}
-              <span>Berbeda dari kata sandi lama</span>
-            </div>
-          </div>
 
-          <button
-            type="submit"
-            disabled={loading || !isStrong || !isConfirmed}
-            className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-medium text-sm transition-colors shadow-sm flex items-center justify-center gap-2 mt-2"
-          >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Simpan & Lanjutkan"}
-          </button>
-        </form>
+            <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 border-t border-slate-200 pt-4 text-xs">
+              {rules.map(([ok, label]) => (
+                <li key={label} className={`flex items-center gap-2 ${ok ? "text-emerald-700" : "text-slate-500"}`}>
+                  {ok ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5 text-slate-300" />}
+                  {label}
+                </li>
+              ))}
+            </ul>
+
+            <button type="submit" disabled={loading || !isStrong || !isConfirmed} className="btn-primary w-full py-2.5">
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Simpan dan lanjutkan"}
+            </button>
+          </form>
+        </div>
+        <button onClick={() => logout()} className="mt-4 text-sm text-slate-500 hover:text-navy">
+          Bukan Anda? Keluar
+        </button>
       </div>
     </div>
   );

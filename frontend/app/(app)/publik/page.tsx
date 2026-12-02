@@ -1,19 +1,17 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  Globe,
-  Search,
-  Download,
-  Calendar,
-  Building,
-  FileText,
-  Filter,
-  ExternalLink,
-  FolderOpen,
-} from "lucide-react";
+import { toast } from "sonner";
+import { Download, Link2, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
+import { useDebounce } from "@/lib/hooks";
+import { errMessage, formatDate, formatSize, ROLE_LABEL, saveBlob } from "@/lib/format";
+import PageHeader from "@/components/ui/PageHeader";
+import EmptyState from "@/components/ui/EmptyState";
+import FileIcon from "@/components/ui/FileIcon";
+import Pagination from "@/components/ui/Pagination";
+import { ListSkeleton } from "@/components/ui/Skeleton";
 
 interface Category {
   id: number;
@@ -23,235 +21,235 @@ interface Category {
 interface PublicDocument {
   id: number;
   title: string;
-  description?: string;
+  description?: string | null;
   original_name: string;
   extension: string;
-  mime_type: string;
   size_kb: number;
   category: { id: number; name: string };
-  prodi?: { id: number; name: string; code: string };
+  category_label?: string;
+  prodi?: { id: number; name: string; code: string } | null;
   uploader: { name: string; role: string };
+  owner?: { name: string; role: string; nim?: string | null; nip?: string | null };
   created_at: string;
   links: { self: string; download: string };
 }
+
+const PER_PAGE = 20;
+const PRODI = [
+  { code: "", label: "Semua" },
+  { code: "IF", label: "Informatika" },
+  { code: "SI", label: "Sistem Informasi" },
+  { code: "TE", label: "Teknik Elektro" },
+];
 
 export default function PublicExplorerPage() {
   const [documents, setDocuments] = useState<PublicDocument[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [page, setPage] = useState(1);
 
-  // Filters
   const [q, setQ] = useState("");
+  const debouncedQ = useDebounce(q.trim(), 300);
   const [prodi, setProdi] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [extension, setExtension] = useState("");
+
+  useEffect(() => {
+    api
+      .get<Category[]>("/api/v1/documents/categories")
+      .then((res) => setCategories(res.data || []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => setPage(1), [debouncedQ, prodi, categoryId, extension]);
 
   const fetchPublicDocs = useCallback(async () => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
-      if (q.trim()) params.append("q", q.trim());
+      if (debouncedQ) params.append("q", debouncedQ);
       if (prodi) params.append("prodi", prodi);
       if (categoryId) params.append("category_id", categoryId);
       if (extension) params.append("extension", extension);
-      params.append("limit", "50");
-
-      const res = await api.get<PublicDocument[]>(
-        `/api/v1/documents/public?${params.toString()}`
-      );
+      params.append("page", String(page));
+      params.append("per_page", String(PER_PAGE));
+      const res = await api.get<PublicDocument[]>(`/api/v1/documents/public?${params.toString()}`);
       setDocuments(res.data || []);
+      setTotal(res.meta?.total ?? res.data?.length ?? 0);
+      setTotalPages(res.meta?.total_pages ?? res.meta?.last_page ?? 1);
     } catch (err) {
-      console.error("Gagal memuat berkas publik:", err);
+      toast.error("Gagal memuat explorer publik", { description: errMessage(err) });
     } finally {
       setLoading(false);
     }
-  }, [q, prodi, categoryId, extension]);
+  }, [debouncedQ, prodi, categoryId, extension, page]);
 
   useEffect(() => {
     fetchPublicDocs();
-    api.get<Category[]>("/api/v1/documents/categories")
-      .then((res) => setCategories(res.data || []))
-      .catch(() => {});
   }, [fetchPublicDocs]);
 
   const handleDownload = async (doc: PublicDocument) => {
+    const id = toast.loading(`Mengunduh ${doc.original_name}…`);
     try {
       const blob = await api.downloadBlob(doc.links.download);
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = doc.original_name || `${doc.title}.${doc.extension}`;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-    } catch (err: any) {
-      alert("Gagal mengunduh berkas: " + (err.message || "Kesalahan jaringan."));
+      saveBlob(blob, doc.original_name || `${doc.title}.${doc.extension}`);
+      toast.success("Unduhan dimulai", { id });
+    } catch (err) {
+      toast.error("Gagal mengunduh berkas", { id, description: errMessage(err) });
     }
   };
 
-  const formatSize = (kb: number) => {
-    if (!kb) return "0 KB";
-    if (kb < 1024) return `${kb} KB`;
-    return `${(kb / 1024).toFixed(2)} MB`;
+  const copyLink = async (doc: PublicDocument) => {
+    const url = `${window.location.origin}/berkas/${doc.id}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Tautan disalin", { description: url });
+    } catch {
+      toast.error("Tidak dapat menyalin tautan dari peramban ini.");
+    }
   };
 
-  const getExtensionColor = (ext: string) => {
-    const e = ext.toLowerCase();
-    if (e === "pdf") return "bg-red-50 text-red-700 border-red-200";
-    if (e === "docx" || e === "doc") return "bg-blue-50 text-blue-700 border-blue-200";
-    if (e === "xlsx" || e === "xls") return "bg-emerald-50 text-emerald-700 border-emerald-200";
-    if (e === "zip") return "bg-purple-50 text-purple-700 border-purple-200";
-    return "bg-slate-50 text-slate-700 border-slate-200";
-  };
+  const hasFilter = !!(debouncedQ || prodi || categoryId || extension);
 
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-3xl p-8 text-white shadow-xl relative overflow-hidden">
-        <div className="relative z-10 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-semibold text-blue-200 mb-3 border border-white/10">
-            <Globe className="w-3.5 h-3.5" />
-            <span>Katalog Terverifikasi Publik</span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Explorer Berkas Publik FITE
-          </h2>
-          <p className="text-sm text-blue-100 mt-2 leading-relaxed">
-            Akses dokumen resmi, pedoman akademik, modul perkuliahan, dan berkas fakultas yang telah
-            diverifikasi dan disetujui untuk publikasi terbuka bagi seluruh sivitas akademika.
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Katalog terverifikasi"
+        title="Explorer Publik"
+        description="Arsip fakultas yang telah diverifikasi BAAK dan terbuka bagi seluruh sivitas FITE."
+      />
 
-      {/* Filter & Search Bar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div className="md:col-span-2 relative">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+      <div className="space-y-3">
+        <div className="flex flex-col gap-2 md:flex-row">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
-              type="text"
+              type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Cari berkas publik berdasarkan judul atau kata kunci..."
-              className="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-500"
+              placeholder="Cari skripsi, laporan, panduan…"
+              className="input pl-9"
+              aria-label="Cari berkas publik"
             />
           </div>
-
-          <div>
-            <select
-              value={prodi}
-              onChange={(e) => setProdi(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200"
+          <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="select md:w-56" aria-label="Kategori">
+            <option value="">Semua kategori</option>
+            {categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <select value={extension} onChange={(e) => setExtension(e.target.value)} className="select md:w-40" aria-label="Jenis berkas">
+            <option value="">Semua jenis</option>
+            {["pdf", "docx", "xlsx", "pptx", "zip", "png", "jpg"].map((x) => (
+              <option key={x} value={x}>
+                {x.toUpperCase()}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Program studi">
+          {PRODI.map((p) => (
+            <button
+              key={p.code}
+              role="tab"
+              aria-selected={prodi === p.code}
+              onClick={() => setProdi(p.code)}
+              className={`rounded-full border px-3 py-1 text-sm transition-colors ${
+                prodi === p.code
+                  ? "border-navy bg-navy text-white"
+                  : "border-slate-300 bg-white text-slate-600 hover:border-slate-400"
+              }`}
             >
-              <option value="">Semua Program Studi</option>
-              <option value="IF">Informatika (IF)</option>
-              <option value="SI">Sistem Informasi (SI)</option>
-              <option value="TE">Teknik Elektro (TE)</option>
-            </select>
-          </div>
-
-          <div>
-            <select
-              value={categoryId}
-              onChange={(e) => setCategoryId(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200"
-            >
-              <option value="">Semua Kategori</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+              {p.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Document Grid */}
-      {loading ? (
-        <div className="p-16 text-center">
-          <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-500">Memuat berkas publik...</p>
-        </div>
-      ) : documents.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-16 text-center shadow-sm">
-          <FolderOpen className="w-14 h-14 text-slate-300 mx-auto mb-3" />
-          <h4 className="text-base font-semibold text-slate-700">Tidak ada berkas publik yang ditemukan</h4>
-          <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-            Belum ada dokumen publik terverifikasi yang cocok dengan kriteria pencarian Anda.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {documents.map((doc) => (
-            <div
-              key={doc.id}
-              className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm hover:shadow-md transition-all flex flex-col justify-between"
-            >
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <span
-                    className={`px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider border ${getExtensionColor(
-                      doc.extension
-                    )}`}
-                  >
-                    .{doc.extension}
-                  </span>
-                  <span className="text-xs font-medium text-slate-400">{formatSize(doc.size_kb)}</span>
-                </div>
-
-                <div>
-                  <Link
-                    href={`/berkas/${doc.id}`}
-                    className="font-bold text-slate-900 hover:text-indigo-600 line-clamp-2 transition-colors"
-                  >
+      <section className="surface overflow-hidden">
+        {loading ? (
+          <ListSkeleton rows={8} />
+        ) : documents.length === 0 ? (
+          hasFilter ? (
+            <EmptyState
+              variant="search"
+              title="Tidak ditemukan"
+              description="Tidak ada arsip publik yang cocok dengan pencarian Anda."
+              action={
+                <button
+                  className="btn-secondary"
+                  onClick={() => {
+                    setQ("");
+                    setProdi("");
+                    setCategoryId("");
+                    setExtension("");
+                  }}
+                >
+                  <X className="h-4 w-4" /> Hapus filter
+                </button>
+              }
+            />
+          ) : (
+            <EmptyState
+              variant="folder"
+              title="Katalog publik masih kosong"
+              description="Berkas akan muncul di sini setelah pengajuan publik disetujui BAAK."
+              action={
+                <Link href="/berkas" className="btn-primary">
+                  Ajukan berkas publik
+                </Link>
+              }
+            />
+          )
+        ) : (
+          <ul className="divide-y divide-slate-200">
+            {documents.map((doc) => (
+              <li key={doc.id} className="group flex items-start gap-3 px-4 py-4 transition-colors hover:bg-slate-50 sm:px-5">
+                <FileIcon ext={doc.extension} />
+                <div className="min-w-0 flex-1">
+                  <Link href={`/berkas/${doc.id}`} className="font-medium leading-snug text-slate-900 hover:text-accent-700">
                     {doc.title}
                   </Link>
-                  <p className="text-xs text-slate-400 font-mono mt-1 line-clamp-1">
-                    {doc.original_name}
+                  {doc.description && <p className="mt-0.5 line-clamp-2 text-sm text-slate-500">{doc.description}</p>}
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+                    <span>{doc.category_label || doc.category?.name}</span>
+                    {doc.prodi?.code && (
+                      <>
+                        <span className="mx-1.5" aria-hidden>·</span>
+                        <span className="font-mono">{doc.prodi.code}</span>
+                      </>
+                    )}
+                    <span className="mx-1.5" aria-hidden>·</span>
+                    <span>
+                      {doc.owner?.name || doc.uploader?.name}
+                      <span className="text-slate-400"> ({ROLE_LABEL[doc.owner?.role || doc.uploader?.role] || "-"})</span>
+                    </span>
+                    <span className="mx-1.5" aria-hidden>·</span>
+                    <span className="font-mono">{formatDate(doc.created_at)}</span>
+                    <span className="mx-1.5" aria-hidden>·</span>
+                    <span className="font-mono">{formatSize(doc.size_kb)}</span>
                   </p>
                 </div>
-
-                {doc.description && (
-                  <p className="text-xs text-slate-500 line-clamp-2">{doc.description}</p>
-                )}
-
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
-                  <span className="px-2 py-0.5 rounded bg-slate-100 font-medium">
-                    {doc.category?.name || "Umum"}
-                  </span>
-                  {doc.prodi && (
-                    <span className="px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">
-                      {doc.prodi.code}
-                    </span>
-                  )}
-                  <span className="ml-auto text-slate-400">
-                    {new Date(doc.created_at).toLocaleDateString("id-ID")}
-                  </span>
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <button onClick={() => copyLink(doc)} className="btn-icon" title="Salin tautan" aria-label="Salin tautan">
+                    <Link2 className="h-4 w-4" />
+                  </button>
+                  <button onClick={() => handleDownload(doc)} className="btn-secondary btn-sm" aria-label="Unduh">
+                    <Download className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> <span className="hidden sm:inline">Unduh</span>
+                  </button>
                 </div>
-              </div>
-
-              <div className="flex items-center gap-2 mt-5 pt-3 border-t border-slate-100">
-                <button
-                  onClick={() => handleDownload(doc)}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs transition-colors"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Unduh</span>
-                </button>
-                <Link
-                  href={`/berkas/${doc.id}`}
-                  className="p-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
-                  title="Lihat Detail"
-                >
-                  <ExternalLink className="w-4 h-4" />
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+              </li>
+            ))}
+          </ul>
+        )}
+        {!loading && (
+          <Pagination page={page} totalPages={totalPages} total={total} shown={documents.length} onChange={setPage} noun="arsip" />
+        )}
+      </section>
     </div>
   );
 }
