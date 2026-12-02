@@ -1,0 +1,100 @@
+# SIFITE: MySQL 8 + migrasi + API Go + worker retensi + frontend Next.js.
+#
+#   cp .env.example .env      # lalu isi rahasia
+#   docker compose up -d --build
+#
+# Hanya frontend (port WEB_PORT, bawaan 3000) yang dibuka ke luar. Browser
+# memanggil /api di origin yang sama, lalu Next.js meneruskannya ke servis api.
+
+name: sifite
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-production}
+  DB_DSN: ${MYSQL_USER:-fite_app}:${MYSQL_PASSWORD:?isi MYSQL_PASSWORD di .env}@tcp(db:3306)/${MYSQL_DATABASE:-fite_arsip}?charset=utf8mb4&parseTime=true&loc=UTC&time_zone=%27%2B00%3A00%27
+  JWT_SECRET: ${JWT_SECRET:?isi JWT_SECRET (minimal 32 karakter) di .env}
+  ALLOWED_ORIGIN: ${PUBLIC_URL:-http://localhost:3000}
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}
+  STORAGE_DRIVER: local
+  STORAGE_LOCAL_PATH: /app/uploads
+  TIMEZONE: Asia/Jakarta
+
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?isi MYSQL_ROOT_PASSWORD di .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-fite_arsip}
+      MYSQL_USER: ${MYSQL_USER:-fite_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: UTC
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  # Menjalankan seluruh migrasi SQL sekali, lalu berhenti.
+  migrate:
+    image: migrate/migrate:v4.18.1
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=mysql://${MYSQL_USER:-fite_app}:${MYSQL_PASSWORD}@tcp(db:3306)/${MYSQL_DATABASE:-fite_arsip}?multiStatements=true
+      - up
+
+  api:
+    build: ./backend
+    image: sifite-backend
+    restart: unless-stopped
+    command: ["/app/api"]
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - uploads:/app/uploads
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  worker:
+    image: sifite-backend
+    restart: unless-stopped
+    command: ["/app/worker"]
+    environment: *backend-env
+    depends_on:
+      api:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/uploads
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        API_INTERNAL_URL: http://api:8080
+    image: sifite-frontend
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+
+volumes:
+  db-data:
+  uploads:
