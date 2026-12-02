@@ -186,7 +186,7 @@ export default function SystemStatusPage() {
                 <h1 className="text-sm font-semibold text-navy leading-tight">
                   SIFITE Status
                 </h1>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[12.5px] text-slate-500">
                   Fakultas Informatika & Teknik Elektro IT Del
                 </p>
               </div>
@@ -277,7 +277,7 @@ export default function SystemStatusPage() {
                 <Clock className="w-3.5 h-3.5" />
                 Terakhir diperiksa: {lastChecked.toLocaleTimeString("id-ID")} WIB
               </span>
-              <span className="font-mono text-[11px] bg-white/70 px-2 py-0.5 rounded border border-slate-200">
+              <span className="font-mono text-[12.5px] bg-white/70 px-2 py-0.5 rounded border border-slate-200">
                 Latensi API: {healthStatus.latencyMs}ms
               </span>
             </div>
@@ -315,7 +315,7 @@ export default function SystemStatusPage() {
                       <div className="flex items-center gap-2">
                         <h4 className="font-semibold text-navy text-sm">{comp.name}</h4>
                         {comp.latencyMs !== undefined && comp.latencyMs > 0 && (
-                          <span className="font-mono text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
+                          <span className="font-mono text-[11.5px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
                             {comp.latencyMs} ms
                           </span>
                         )}
@@ -324,7 +324,7 @@ export default function SystemStatusPage() {
                         {comp.description}
                       </p>
                       {comp.details && (
-                        <p className="text-[11px] text-slate-400 mt-1 italic">
+                        <p className="text-[12.5px] text-slate-400 mt-1 italic">
                           Catatan: {comp.details}
                         </p>
                       )}

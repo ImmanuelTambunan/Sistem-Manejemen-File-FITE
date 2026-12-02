@@ -127,7 +127,7 @@ function TrendChart({ data }: { data: TrendItem[] }) {
       </div>
       <div className="mt-1.5 flex gap-[2px]">
         {data.map((d, i) => (
-          <span key={d.month} className="flex-1 text-center font-mono text-[10px] text-slate-400">
+          <span key={d.month} className="flex-1 text-center font-mono text-[11.5px] text-slate-400">
             {i % 2 === 0 ? MONTHS[Number(d.month.split("-")[1]) - 1] : ""}
           </span>
         ))}

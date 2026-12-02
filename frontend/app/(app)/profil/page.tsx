@@ -80,7 +80,7 @@ export default function ProfilePage() {
   const row = (label: string, value: React.ReactNode, mono = false) => (
     <div className="grid grid-cols-[140px_1fr] gap-4 px-5 py-3 text-sm">
       <dt className="text-slate-500">{label}</dt>
-      <dd className={mono ? "font-mono text-[13px] text-slate-900" : "text-slate-900"}>{value || "—"}</dd>
+      <dd className={mono ? "font-mono text-[14px] text-slate-900" : "text-slate-900"}>{value || "—"}</dd>
     </div>
   );
 

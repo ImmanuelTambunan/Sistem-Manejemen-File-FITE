@@ -10,7 +10,7 @@ const COLORS: Record<string, string> = {
 
 export default function FileIcon({ ext, size = "md" }: { ext: string; size?: "md" | "lg" }) {
   const e = (ext || "").toLowerCase();
-  const dims = size === "lg" ? "h-12 w-12 text-xs" : "h-9 w-9 text-[10px]";
+  const dims = size === "lg" ? "h-12 w-12 text-xs" : "h-9 w-9 text-[11.5px]";
   return (
     <div
       className={`flex shrink-0 items-center justify-center rounded-lg font-mono font-medium uppercase ${dims} ${

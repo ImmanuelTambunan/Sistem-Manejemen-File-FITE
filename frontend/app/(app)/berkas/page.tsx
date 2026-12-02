@@ -206,7 +206,7 @@ export default function FileExplorerPage() {
             >
               <SlidersHorizontal className="h-4 w-4" /> Filter
               {activeFilterCount > 0 && (
-                <span className="rounded bg-accent-600 px-1.5 font-mono text-[11px] text-white">{activeFilterCount}</span>
+                <span className="rounded bg-accent-600 px-1.5 font-mono text-[12.5px] text-white">{activeFilterCount}</span>
               )}
             </button>
             <select
@@ -330,7 +330,7 @@ export default function FileExplorerPage() {
 
                 <div className="hidden min-w-0 lg:block">
                   <p className="truncate text-sm text-slate-700">{doc.owner?.name}</p>
-                  <p className="data-mono truncate text-[11px]">
+                  <p className="data-mono truncate text-[12.5px]">
                     {doc.owner?.nim || doc.owner?.nip || ROLE_LABEL[doc.owner?.role] || "-"}
                   </p>
                 </div>

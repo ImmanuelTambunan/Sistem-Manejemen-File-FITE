@@ -58,6 +58,16 @@ const config: Config = {
           950: "#082F49",
         },
       },
+      // Skala huruf sedikit lebih besar dari bawaan Tailwind agar nyaman dibaca di laptop maupun HP.
+      fontSize: {
+        xs: ["0.8125rem", { lineHeight: "1.15rem" }], // 13px
+        sm: ["0.9375rem", { lineHeight: "1.4rem" }], // 15px
+        base: ["1rem", { lineHeight: "1.6rem" }], // 16px
+        lg: ["1.125rem", { lineHeight: "1.7rem" }],
+        xl: ["1.3125rem", { lineHeight: "1.8rem" }],
+        "2xl": ["1.625rem", { lineHeight: "2.1rem" }],
+        "3xl": ["2rem", { lineHeight: "2.4rem" }],
+      },
       fontFamily: {
         sans: ["var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
         heading: ["var(--font-jakarta)", "var(--font-inter)", "ui-sans-serif", "system-ui", "sans-serif"],
@@ -68,13 +78,31 @@ const config: Config = {
           "100%": { transform: "translateX(100%)" },
         },
         "fade-in": {
-          from: { opacity: "0", transform: "translateY(4px)" },
+          from: { opacity: "0", transform: "translateY(6px)" },
           to: { opacity: "1", transform: "translateY(0)" },
         },
+        "sheet-up": {
+          from: { opacity: "0", transform: "translateY(24px)" },
+          to: { opacity: "1", transform: "translateY(0)" },
+        },
+        "overlay-in": {
+          from: { opacity: "0" },
+          to: { opacity: "1" },
+        },
+        "pop-in": {
+          from: { opacity: "0", transform: "scale(0.97) translateY(4px)" },
+          to: { opacity: "1", transform: "scale(1) translateY(0)" },
+        },
+      },
+      transitionTimingFunction: {
+        smooth: "cubic-bezier(0.22, 1, 0.36, 1)",
       },
       animation: {
         shimmer: "shimmer 1.4s infinite",
-        "fade-in": "fade-in 160ms ease-out",
+        "fade-in": "fade-in 240ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "sheet-up": "sheet-up 280ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "overlay-in": "overlay-in 200ms ease-out",
+        "pop-in": "pop-in 220ms cubic-bezier(0.22, 1, 0.36, 1)",
       },
     },
   },

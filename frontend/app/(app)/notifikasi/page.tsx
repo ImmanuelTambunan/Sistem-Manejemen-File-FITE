@@ -192,7 +192,7 @@ export default function NotificationPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">
                       <p className={`text-sm ${n.is_read ? "text-slate-700" : "font-semibold text-slate-900"}`}>{n.title}</p>
-                      <span className="data-mono shrink-0 text-[11px]" title={formatDate(n.created_at, true)}>
+                      <span className="data-mono shrink-0 text-[12.5px]" title={formatDate(n.created_at, true)}>
                         {timeAgo(n.created_at)}
                       </span>
                     </div>

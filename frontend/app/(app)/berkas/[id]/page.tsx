@@ -379,22 +379,22 @@ export default function DocumentDetailPage() {
               </div>
               <div>
                 <dt className="text-xs text-slate-500">Ukuran</dt>
-                <dd className="mt-1 font-mono text-[13px] text-slate-900">{formatSize(doc.size_kb)}</dd>
+                <dd className="mt-1 font-mono text-[14px] text-slate-900">{formatSize(doc.size_kb)}</dd>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-4 px-4 py-3">
               <div>
                 <dt className="text-xs text-slate-500">Diunggah</dt>
-                <dd className="mt-1 font-mono text-[13px] text-slate-900">{formatDate(doc.created_at, true)}</dd>
+                <dd className="mt-1 font-mono text-[14px] text-slate-900">{formatDate(doc.created_at, true)}</dd>
               </div>
               <div>
                 <dt className="text-xs text-slate-500">Tanggal arsip</dt>
-                <dd className="mt-1 font-mono text-[13px] text-slate-900">{formatDate(doc.archived_at)}</dd>
+                <dd className="mt-1 font-mono text-[14px] text-slate-900">{formatDate(doc.archived_at)}</dd>
               </div>
             </div>
             <div className="px-4 py-3">
               <dt className="text-xs text-slate-500">Tipe MIME</dt>
-              <dd className="mt-1 break-all font-mono text-[12px] text-slate-600">{doc.mime_type}</dd>
+              <dd className="mt-1 break-all font-mono text-[14px] text-slate-600">{doc.mime_type}</dd>
             </div>
           </dl>
         </aside>

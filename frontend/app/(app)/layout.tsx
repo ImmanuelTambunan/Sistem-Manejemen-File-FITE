@@ -130,7 +130,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </span>
             <span className="leading-tight">
               <span className="block font-heading text-[15px] font-bold text-white">SIFITE</span>
-              <span className="block text-[11px] text-navy-200">Arsip Digital FITE IT Del</span>
+              <span className="block text-[12.5px] text-navy-200">Arsip Digital FITE IT Del</span>
             </span>
           </Link>
           <button onClick={() => setSidebarOpen(false)} className="text-navy-200 hover:text-white lg:hidden" aria-label="Tutup menu">
@@ -154,7 +154,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 <span className={active ? "text-accent-300" : ""}>{ICON_MAP[item.iconName] || <FolderArchive className="h-[18px] w-[18px]" />}</span>
                 <span className="truncate">{item.title}</span>
                 {item.href === "/notifikasi" && unreadCount > 0 && (
-                  <span className="ml-auto rounded-full bg-accent-500 px-1.5 py-px font-mono text-[11px] font-medium text-white">
+                  <span className="ml-auto rounded-full bg-accent-500 px-1.5 py-px font-mono text-[12.5px] font-medium text-white">
                     {unreadCount > 99 ? "99+" : unreadCount}
                   </span>
                 )}
@@ -240,7 +240,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                             <div className="min-w-0">
                               <p className={`truncate ${n.is_read ? "text-slate-600" : "font-medium text-slate-900"}`}>{n.title}</p>
                               <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{n.message}</p>
-                              <span className="data-mono mt-1 block text-[11px]">{timeAgo(n.created_at)}</span>
+                              <span className="data-mono mt-1 block text-[12.5px]">{timeAgo(n.created_at)}</span>
                             </div>
                           </div>
                         ))
