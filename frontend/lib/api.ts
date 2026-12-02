@@ -141,6 +141,76 @@ export async function apiFetch<T = any>(
   return body;
 }
 
+type ApiEnvelope<T> = { success: boolean; message: string; data: T; meta?: any; code?: string; errors?: any };
+
+function xhrUpload<T>(
+  url: string,
+  formData: FormData,
+  token: string | null,
+  onProgress?: (percent: number, loaded: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<{ status: number; body: any }> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("Accept", "application/json");
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && onProgress) {
+        onProgress(Math.round((e.loaded / e.total) * 100), e.loaded, e.total);
+      }
+    };
+    xhr.onload = () => {
+      let body: any = xhr.responseText;
+      try {
+        body = JSON.parse(xhr.responseText);
+      } catch {
+        // bukan JSON
+      }
+      resolve({ status: xhr.status, body });
+    };
+    xhr.onerror = () => reject(Object.assign(new Error("Koneksi ke server terputus saat mengunggah."), { status: 0 }));
+    xhr.onabort = () => reject(Object.assign(new Error("Unggahan dibatalkan."), { status: 0, aborted: true }));
+    if (signal) {
+      if (signal.aborted) xhr.abort();
+      signal.addEventListener("abort", () => xhr.abort(), { once: true });
+    }
+    xhr.send(formData);
+  });
+}
+
+/**
+ * Unggah multipart dengan progres real-time (XMLHttpRequest, karena fetch belum
+ * menyediakan progres unggah). Token kedaluwarsa disegarkan sekali lalu diulang.
+ */
+export async function uploadWithProgress<T = any>(
+  endpoint: string,
+  formData: FormData,
+  onProgress?: (percent: number, loaded: number, total: number) => void,
+  signal?: AbortSignal,
+): Promise<ApiEnvelope<T>> {
+  const url = getApiUrl(endpoint);
+  let res = await xhrUpload<T>(url, formData, inMemoryAccessToken, onProgress, signal);
+  if (res.status === 401) {
+    const token = await refreshAccessToken();
+    if (token) {
+      onProgress?.(0, 0, 0);
+      res = await xhrUpload<T>(url, formData, token, onProgress, signal);
+    }
+  }
+  if (res.status < 200 || res.status >= 300) {
+    const body = res.body;
+    const error: any = new Error(body?.message || "Gagal mengunggah berkas.");
+    error.status = res.status;
+    error.code = body?.code;
+    error.errors = body?.errors;
+    error.data = body;
+    throw error;
+  }
+  return res.body as ApiEnvelope<T>;
+}
+
 // Convenient API Client Wrapper
 export const api = {
   get: <T = any>(endpoint: string, options?: ApiFetchOptions) =>
@@ -179,15 +249,16 @@ export const api = {
 
   downloadBlob: async (endpoint: string): Promise<Blob> => {
     const url = getApiUrl(endpoint);
-    const headers = new Headers();
-    if (inMemoryAccessToken) {
-      headers.set("Authorization", `Bearer ${inMemoryAccessToken}`);
+    const doFetch = (token: string | null) => {
+      const headers = new Headers();
+      if (token) headers.set("Authorization", `Bearer ${token}`);
+      return fetch(url, { method: "GET", headers, credentials: "include" });
+    };
+    let res = await doFetch(inMemoryAccessToken);
+    if (res.status === 401) {
+      const token = await refreshAccessToken();
+      if (token) res = await doFetch(token);
     }
-    const res = await fetch(url, {
-      method: "GET",
-      headers,
-      credentials: "include",
-    });
     if (!res.ok) {
       throw new Error(`Gagal mengunduh berkas (Status: ${res.status})`);
     }
