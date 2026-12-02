@@ -13,7 +13,11 @@ interface Category {
   id: number;
   name: string;
   allowed_roles?: string[];
+  allows_custom?: boolean;
 }
+
+// Saran cepat untuk kategori "Lainnya"; pengguna tetap bebas mengetik jenis berkas sendiri.
+const CUSTOM_SUGGESTIONS = ["Sertifikat", "Surat Tugas", "Laporan Kegiatan", "Notulen Rapat", "Surat Pernyataan"];
 
 interface Prodi {
   id: number;
@@ -43,6 +47,8 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
   const [dragActive, setDragActive] = useState(false);
   const [title, setTitle] = useState("");
   const [categoryId, setCategoryId] = useState<number | "">("");
+  const [customCategory, setCustomCategory] = useState("");
+  const customInputRef = useRef<HTMLInputElement>(null);
   const [prodiId, setProdiId] = useState<number | "">("");
   const [visibility, setVisibility] = useState<"private" | "public">("private");
   const [description, setDescription] = useState("");
@@ -66,6 +72,7 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
     setDescription("");
     setArchivedAt("");
     setSubjectUserId("");
+    setCustomCategory("");
     setVisibility(isStudent ? "public" : "private");
     setProdiId(user?.prodi?.id || "");
     setError(null);
@@ -79,12 +86,17 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
         const allowed = (catRes.data || []).filter(
           (c) => !c.allowed_roles || c.allowed_roles.length === 0 || c.allowed_roles.includes(role),
         );
+        // Kategori "Lainnya" selalu di urutan terakhir.
+        allowed.sort((a, b) => Number(!!a.allows_custom) - Number(!!b.allows_custom));
         setCategories(allowed);
         setCategoryId(allowed[0]?.id ?? "");
         setProdis((prodiRes.data || []).filter((p) => p.is_active !== false));
       })
       .catch(() => toast.error("Gagal memuat kategori dan program studi."));
   }, [isOpen, user, isStudent]);
+
+  const selectedCategory = categories.find((c) => c.id === categoryId);
+  const needsCustom = !!selectedCategory?.allows_custom;
 
   const pickFile = (f: File) => {
     const ext = f.name.split(".").pop()?.toLowerCase() || "";
@@ -122,6 +134,7 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
     if (!file) fe.file = "Pilih berkas yang akan diunggah.";
     if (!title.trim()) fe.title = "Judul berkas wajib diisi.";
     if (!categoryId) fe.category_id = "Kategori wajib dipilih.";
+    if (needsCustom && !customCategory.trim()) fe.custom_category = "Tuliskan jenis berkasnya.";
     if (isPrivileged && !subjectUserId && !prodiId) fe.prodi_id = "Program studi wajib dipilih.";
     setFieldErrors(fe);
     if (Object.keys(fe).length > 0 || !file) return;
@@ -130,6 +143,7 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
     fd.append("file", file);
     fd.append("title", title.trim());
     fd.append("category_id", String(categoryId));
+    if (needsCustom) fd.append("custom_category", customCategory.trim());
     fd.append("visibility", isStudent ? "public" : visibility);
     if (description.trim()) fd.append("description", description.trim());
     if (prodiId) fd.append("prodi_id", String(prodiId));
@@ -298,12 +312,18 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
                 id="up-cat"
                 className="select"
                 value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value ? Number(e.target.value) : "")}
+                onChange={(e) => {
+                  const id = e.target.value ? Number(e.target.value) : "";
+                  setCategoryId(id);
+                  if (categories.find((c) => c.id === id)?.allows_custom) {
+                    setTimeout(() => customInputRef.current?.focus(), 50);
+                  }
+                }}
               >
                 {categories.length === 0 && <option value="">Tidak ada kategori untuk peran Anda</option>}
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.name}
+                    {c.allows_custom ? `${c.name} (ketik sendiri)` : c.name}
                   </option>
                 ))}
               </select>
@@ -332,6 +352,42 @@ export default function UploadModal({ isOpen, onClose, onSuccess }: UploadModalP
               </div>
             )}
           </div>
+
+          {needsCustom && (
+            <div className="animate-fade-in rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+              <label className="field-label" htmlFor="up-custom">
+                Jenis berkas
+              </label>
+              <input
+                id="up-custom"
+                ref={customInputRef}
+                className="input"
+                value={customCategory}
+                onChange={(e) => setCustomCategory(e.target.value)}
+                maxLength={100}
+                placeholder="mis. Sertifikat Lomba, Surat Tugas"
+              />
+              {fieldError("custom_category") || (
+                <p className="mt-1 text-xs text-slate-500">Ketik sendiri atau pilih salah satu saran di bawah.</p>
+              )}
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {CUSTOM_SUGGESTIONS.map((sug) => (
+                  <button
+                    key={sug}
+                    type="button"
+                    onClick={() => setCustomCategory(sug)}
+                    className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                      customCategory.trim() === sug
+                        ? "border-accent-500 bg-accent-50 font-medium text-accent-800"
+                        : "border-slate-300 bg-white text-slate-600 hover:border-accent-400 hover:text-accent-700"
+                    }`}
+                  >
+                    {sug}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Visibilitas */}
           <div>
