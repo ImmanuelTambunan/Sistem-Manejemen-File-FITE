@@ -1,16 +1,13 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import {
-  FolderPlus,
-  Edit2,
-  Trash2,
-  Check,
-  AlertCircle,
-  ShieldCheck,
-  Tag,
-  Layers,
-} from "lucide-react";
+import { Edit2, Plus, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { errMessage } from "@/lib/format";
+import PageHeader from "@/components/ui/PageHeader";
+import EmptyState from "@/components/ui/EmptyState";
+import Modal from "@/components/ui/Modal";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { api } from "@/lib/api";
 
 interface Category {
@@ -52,7 +49,7 @@ export default function CategoryManagementPage() {
       const res = await api.get<Category[]>("/api/v1/documents/categories");
       setCategories(res.data || []);
     } catch (err) {
-      console.error("Gagal memuat kategori:", err);
+      toast.error("Gagal memuat kategori", { description: errMessage(err) });
     } finally {
       setLoading(false);
     }
@@ -112,6 +109,7 @@ export default function CategoryManagementPage() {
         await api.post("/api/v1/documents/categories", body);
       }
 
+      toast.success(editingId ? "Kategori diperbarui" : "Kategori ditambahkan");
       setModalOpen(false);
       fetchCategories();
     } catch (err: any) {
@@ -126,10 +124,11 @@ export default function CategoryManagementPage() {
     setDeleting(true);
     try {
       await api.delete(`/api/v1/documents/categories/${deleteTarget.id}`);
+      toast.success("Kategori dihapus", { description: deleteTarget.name });
       setDeleteTarget(null);
       fetchCategories();
     } catch (err: any) {
-      alert("Gagal menghapus kategori: " + (err.message || "Kategori masih digunakan berkas."));
+      toast.error("Gagal menghapus kategori", { description: errMessage(err, "Kategori masih digunakan berkas.") });
     } finally {
       setDeleting(false);
     }
@@ -137,225 +136,135 @@ export default function CategoryManagementPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Manajemen Kategori Berkas</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Konfigurasi 16 jenis berkas arsip dan batasan hak peran yang diizinkan mengunggah
-          </p>
-        </div>
-        <button
-          onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm shadow-indigo-200 transition-colors"
-        >
-          <FolderPlus className="w-4 h-4" />
-          <span>Tambah Kategori</span>
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Super Admin"
+        title="Kategori berkas"
+        description="Jenis arsip dan peran yang diizinkan mengunggah setiap kategori."
+        actions={
+          <button onClick={openCreateModal} className="btn-primary">
+            <Plus className="h-4 w-4" /> Tambah kategori
+          </button>
+        }
+      />
 
-      {/* Categories Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
+      <section className="surface overflow-hidden">
         {loading ? (
-          <div className="p-16 text-center">
-            <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm font-medium text-slate-500">Memuat kategori...</p>
-          </div>
+          <TableSkeleton rows={8} cols={3} />
+        ) : categories.length === 0 ? (
+          <EmptyState
+            variant="folder"
+            title="Belum ada kategori"
+            description="Buat kategori agar pengguna dapat mengunggah berkas."
+            action={
+              <button className="btn-primary" onClick={openCreateModal}>
+                <Plus className="h-4 w-4" /> Tambah kategori
+              </button>
+            }
+          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                <tr>
-                  <th className="px-6 py-3.5">Nama Kategori</th>
-                  <th className="px-6 py-3.5">Tipe Kategori</th>
-                  <th className="px-6 py-3.5">Peran Yang Diizinkan</th>
-                  <th className="px-6 py-3.5 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {categories.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs">
-                          <Tag className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <p className="font-semibold text-slate-900">{c.name}</p>
-                          <p className="text-xs text-slate-400 font-mono">ID: #{c.id}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      {c.is_operational ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-                          Operasional BAAK
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                          Akademik Reguler
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex flex-wrap gap-1 max-w-md">
-                        {c.allowed_roles?.map((r) => (
-                          <span
-                            key={r}
-                            className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-100 text-slate-700"
-                          >
-                            {r}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => openEditModal(c)}
-                          className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                          title="Ubah Kategori"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          onClick={() => setDeleteTarget(c)}
-                          className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
-                          title="Hapus Kategori"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Modal Add/Edit */}
-      {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 animate-in fade-in zoom-in-95 duration-150">
-            <h3 className="text-lg font-bold text-slate-900">
-              {editingId ? "Ubah Kategori Berkas" : "Tambah Kategori Berkas"}
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Tentukan nama kategori dan peran yang berwenang mengunggah berkas ini.
-            </p>
-
-            {formError && (
-              <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Nama Kategori <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Contoh: Silabus dan RPS"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-200"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-2">
-                  Peran Yang Diizinkan Mengunggah <span className="text-red-500">*</span>
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {ALL_ROLES.map((role) => (
-                    <label
-                      key={role.key}
-                      className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 text-xs font-medium cursor-pointer hover:bg-slate-50"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={allowedRoles.includes(role.key)}
-                        onChange={() => toggleRole(role.key)}
-                        className="rounded text-indigo-600 focus:ring-indigo-500"
-                      />
-                      <span>{role.label}</span>
-                    </label>
-                  ))}
+          <ul className="divide-y divide-slate-200">
+            {categories.map((c) => (
+              <li key={c.id} className="group flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center">
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
+                    {c.name}
+                    {c.is_operational && <span className="badge bg-amber-50 text-amber-700">Operasional BAAK</span>}
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {(c.allowed_roles || []).map((r) => (
+                      <span key={r} className="badge bg-slate-100 text-slate-600">
+                        {ALL_ROLES.find((x) => x.key === r)?.label || r}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              </div>
+                <div className="flex gap-0.5 lg:opacity-60 lg:group-hover:opacity-100">
+                  <button className="btn-icon" onClick={() => openEditModal(c)} aria-label={`Ubah ${c.name}`} title="Ubah">
+                    <Edit2 className="h-4 w-4" />
+                  </button>
+                  <button
+                    className="btn-icon hover:bg-red-50 hover:text-red-600"
+                    onClick={() => setDeleteTarget(c)}
+                    aria-label={`Hapus ${c.name}`}
+                    title="Hapus"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
-              <div>
-                <label className="flex items-center gap-2 cursor-pointer p-3 rounded-lg border border-slate-200 text-xs font-semibold text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={isOperational}
-                    onChange={(e) => setIsOperational(e.target.checked)}
-                    className="rounded text-indigo-600 focus:ring-indigo-500"
-                  />
-                  <span>Kategori Berkas Operasional BAAK</span>
+      <Modal
+        open={modalOpen}
+        onClose={() => !formLoading && setModalOpen(false)}
+        title={editingId ? "Ubah kategori" : "Tambah kategori"}
+        dismissible={!formLoading}
+        footer={
+          <>
+            <button className="btn-secondary" onClick={() => setModalOpen(false)} disabled={formLoading}>
+              Batal
+            </button>
+            <button type="submit" form="cat-form" className="btn-primary" disabled={formLoading}>
+              {formLoading ? "Menyimpan…" : "Simpan"}
+            </button>
+          </>
+        }
+      >
+        <form id="cat-form" onSubmit={handleSubmit} className="space-y-4">
+          {formError && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+          <div>
+            <label className="field-label" htmlFor="c-name">Nama kategori</label>
+            <input id="c-name" className="input" value={name} onChange={(e) => setName(e.target.value)} required />
+          </div>
+          <fieldset>
+            <legend className="field-label">Peran yang boleh mengunggah</legend>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {ALL_ROLES.map((r) => (
+                <label
+                  key={r.key}
+                  className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                    allowedRoles.includes(r.key) ? "border-accent-500 bg-accent-50/60" : "border-slate-200 hover:border-slate-300"
+                  }`}
+                >
+                  <input type="checkbox" className="accent-accent-600" checked={allowedRoles.includes(r.key)} onChange={() => toggleRole(r.key)} />
+                  {r.label}
                 </label>
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  disabled={formLoading}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={formLoading}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-2"
-                >
-                  {formLoading ? "Menyimpan..." : "Simpan Kategori"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 animate-in fade-in zoom-in-95 duration-150">
-            <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mb-4">
-              <AlertCircle className="w-6 h-6" />
+              ))}
             </div>
-            <h3 className="text-lg font-bold text-slate-900">Hapus Kategori?</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Anda akan menghapus kategori <strong className="text-slate-800">{deleteTarget.name}</strong>.
-              Penghapusan akan ditolak jika masih terdapat berkas yang menggunakannya.
-            </p>
+          </fieldset>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+            <input type="checkbox" className="mt-0.5 accent-accent-600" checked={isOperational} onChange={(e) => setIsOperational(e.target.checked)} />
+            <span>
+              <span className="font-medium text-slate-900">Kategori operasional</span>
+              <span className="block text-xs text-slate-500">BAAK dapat menghapus berkas pada kategori ini.</span>
+            </span>
+          </label>
+        </form>
+      </Modal>
 
-            <div className="flex items-center justify-end gap-3 mt-6">
-              <button
-                onClick={() => setDeleteTarget(null)}
-                disabled={deleting}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleting}
-                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-2"
-              >
-                {deleting ? "Menghapus..." : "Hapus Kategori"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={!!deleteTarget}
+        onClose={() => !deleting && setDeleteTarget(null)}
+        title="Hapus kategori?"
+        description={deleteTarget?.name}
+        size="sm"
+        dismissible={!deleting}
+        footer={
+          <>
+            <button className="btn-secondary" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              Batal
+            </button>
+            <button className="btn-danger" onClick={handleDelete} disabled={deleting}>
+              {deleting ? "Menghapus…" : "Hapus"}
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-slate-600">Kategori yang masih dipakai berkas tidak dapat dihapus.</p>
+      </Modal>
     </div>
   );
 }
