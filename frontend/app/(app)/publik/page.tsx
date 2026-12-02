@@ -210,26 +210,26 @@ export default function PublicExplorerPage() {
               <li key={doc.id} className="group flex items-start gap-3 px-4 py-4 transition-colors hover:bg-slate-50 sm:px-5">
                 <FileIcon ext={doc.extension} />
                 <div className="min-w-0 flex-1">
-                  <Link href={`/berkas/${doc.id}`} className="font-medium text-slate-900 hover:text-accent-700">
+                  <Link href={`/berkas/${doc.id}`} className="font-medium leading-snug text-slate-900 hover:text-accent-700">
                     {doc.title}
                   </Link>
                   {doc.description && <p className="mt-0.5 line-clamp-2 text-sm text-slate-500">{doc.description}</p>}
-                  <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500">
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
                     <span>{doc.category?.name}</span>
                     {doc.prodi?.code && (
                       <>
-                        <span aria-hidden>·</span>
+                        <span className="mx-1.5" aria-hidden>·</span>
                         <span className="font-mono">{doc.prodi.code}</span>
                       </>
                     )}
-                    <span aria-hidden>·</span>
+                    <span className="mx-1.5" aria-hidden>·</span>
                     <span>
                       {doc.owner?.name || doc.uploader?.name}
                       <span className="text-slate-400"> ({ROLE_LABEL[doc.owner?.role || doc.uploader?.role] || "-"})</span>
                     </span>
-                    <span aria-hidden>·</span>
+                    <span className="mx-1.5" aria-hidden>·</span>
                     <span className="font-mono">{formatDate(doc.created_at)}</span>
-                    <span aria-hidden>·</span>
+                    <span className="mx-1.5" aria-hidden>·</span>
                     <span className="font-mono">{formatSize(doc.size_kb)}</span>
                   </p>
                 </div>
@@ -237,8 +237,8 @@ export default function PublicExplorerPage() {
                   <button onClick={() => copyLink(doc)} className="btn-icon" title="Salin tautan" aria-label="Salin tautan">
                     <Link2 className="h-4 w-4" />
                   </button>
-                  <button onClick={() => handleDownload(doc)} className="btn-secondary btn-sm">
-                    <Download className="h-3.5 w-3.5" /> Unduh
+                  <button onClick={() => handleDownload(doc)} className="btn-secondary btn-sm" aria-label="Unduh">
+                    <Download className="h-4 w-4 sm:h-3.5 sm:w-3.5" /> <span className="hidden sm:inline">Unduh</span>
                   </button>
                 </div>
               </li>
