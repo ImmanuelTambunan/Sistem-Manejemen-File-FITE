@@ -1,23 +1,22 @@
 import Link from "next/link";
-import { FileQuestion, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
+import EmptyState from "@/components/ui/EmptyState";
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
-      <div className="max-w-md w-full text-center bg-white rounded-2xl p-8 shadow-sm border border-slate-200">
-        <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center mx-auto mb-4">
-          <FileQuestion className="w-8 h-8" />
-        </div>
-        <h1 className="text-2xl font-bold text-slate-900 mb-2">Halaman Tidak Ditemukan</h1>
-        <p className="text-slate-600 text-sm mb-6">
-          Halaman yang Anda cari tidak tersedia atau tautan yang Anda tuju mungkin salah.
-        </p>
-        <Link
-          href="/dashboard"
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors shadow-sm"
-        >
-          <ArrowLeft className="w-4 h-4" /> Kembali ke Dashboard
-        </Link>
+    <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
+      <div>
+        <p className="text-center font-mono text-sm text-accent-700">404</p>
+        <EmptyState
+          variant="search"
+          title="Halaman tidak ditemukan"
+          description="Tautan yang Anda buka tidak tersedia atau sudah dipindahkan."
+          action={
+            <Link href="/dashboard" className="btn-primary">
+              <ArrowLeft className="h-4 w-4" /> Kembali ke Dashboard
+            </Link>
+          }
+        />
       </div>
     </div>
   );
