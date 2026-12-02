@@ -237,6 +237,62 @@ export default function UserManagementPage() {
   const hasFilter = !!(debouncedQ || roleFilter || prodiFilter || activeFilter);
   const needsProdi = ["mahasiswa", "dosen", "kaprodi"].includes(formRole);
 
+  const renderStatus = (u: UserItem) => (
+    <div className="flex flex-wrap gap-1">
+      {u.is_active ? (
+        <span className="badge bg-emerald-50 text-emerald-700">Aktif</span>
+      ) : (
+        <span className="badge bg-slate-100 text-slate-500">Nonaktif</span>
+      )}
+      {u.must_change_password && (
+        <span className="badge bg-amber-50 text-amber-700" title="Belum mengganti sandi awal">
+          Sandi awal
+        </span>
+      )}
+    </div>
+  );
+
+  const renderActions = (u: UserItem) => (
+    <div className="flex justify-end gap-0.5 lg:opacity-60 lg:group-hover:opacity-100">
+      <button className="btn-icon" onClick={() => openEdit(u)} title="Ubah" aria-label={`Ubah ${u.name}`}>
+        <Edit2 className="h-4 w-4" />
+      </button>
+      <button
+        className="btn-icon"
+        onClick={() => {
+          setResetTarget(u);
+          setResetPassword("");
+          setResetConfirm("");
+          setFormError(null);
+        }}
+        title="Reset sandi"
+        aria-label={`Reset sandi ${u.name}`}
+      >
+        <KeyRound className="h-4 w-4" />
+      </button>
+      {u.id !== me?.id && (
+        <>
+          <button
+            className="btn-icon"
+            onClick={() => toggleStatus(u)}
+            title={u.is_active ? "Nonaktifkan" : "Aktifkan"}
+            aria-label={u.is_active ? "Nonaktifkan" : "Aktifkan"}
+          >
+            {u.is_active ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
+          </button>
+          <button
+            className="btn-icon hover:bg-red-50 hover:text-red-600"
+            onClick={() => setDeleteTarget(u)}
+            title="Hapus"
+            aria-label={`Hapus ${u.name}`}
+          >
+            <Trash2 className="h-4 w-4" />
+          </button>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -288,7 +344,15 @@ export default function UserManagementPage() {
             aria-label="Cari pengguna"
           />
         </div>
-        <select value={prodiFilter} onChange={(e) => { setProdiFilter(e.target.value); setPage(1); }} className="select md:w-48" aria-label="Program studi">
+        <select
+          value={prodiFilter}
+          onChange={(e) => {
+            setProdiFilter(e.target.value);
+            setPage(1);
+          }}
+          className="select md:w-48"
+          aria-label="Program studi"
+        >
           <option value="">Semua prodi</option>
           {prodis.map((p) => (
             <option key={p.id} value={p.code}>
@@ -296,7 +360,15 @@ export default function UserManagementPage() {
             </option>
           ))}
         </select>
-        <select value={activeFilter} onChange={(e) => { setActiveFilter(e.target.value); setPage(1); }} className="select md:w-40" aria-label="Status">
+        <select
+          value={activeFilter}
+          onChange={(e) => {
+            setActiveFilter(e.target.value);
+            setPage(1);
+          }}
+          className="select md:w-40"
+          aria-label="Status"
+        >
           <option value="">Semua status</option>
           <option value="true">Aktif</option>
           <option value="false">Nonaktif</option>
@@ -339,89 +411,62 @@ export default function UserManagementPage() {
             />
           )
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-500">
-                <tr>
-                  <th className="px-5 py-2.5 font-medium">Pengguna</th>
-                  <th className="px-4 py-2.5 font-medium">NIM / NIP</th>
-                  <th className="px-4 py-2.5 font-medium">Peran</th>
-                  <th className="px-4 py-2.5 font-medium">Prodi</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {users.map((u) => (
-                  <tr key={u.id} className="group hover:bg-slate-50">
-                    <td className="px-5 py-3">
+          <>
+            <ul className="divide-y divide-slate-200 md:hidden">
+              {users.map((u) => (
+                <li key={u.id} className="px-4 py-3.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
                       <p className="font-medium text-slate-900">{u.name}</p>
-                      <p className="text-xs text-slate-500">{u.email}</p>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600">{u.nim || u.nip || "—"}</td>
-                    <td className="px-4 py-3 text-slate-700">{u.role_label || ROLE_LABEL[u.role]}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-600">{u.prodi?.code || "—"}</td>
-                    <td className="px-4 py-3">
-                      <div className="flex flex-wrap gap-1">
-                        {u.is_active ? (
-                          <span className="badge bg-emerald-50 text-emerald-700">Aktif</span>
-                        ) : (
-                          <span className="badge bg-slate-100 text-slate-500">Nonaktif</span>
-                        )}
-                        {u.must_change_password && (
-                          <span className="badge bg-amber-50 text-amber-700" title="Belum mengganti sandi awal">
-                            Sandi awal
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex justify-end gap-0.5 lg:opacity-60 lg:group-hover:opacity-100">
-                        <button className="btn-icon" onClick={() => openEdit(u)} title="Ubah" aria-label={`Ubah ${u.name}`}>
-                          <Edit2 className="h-4 w-4" />
-                        </button>
-                        <button
-                          className="btn-icon"
-                          onClick={() => {
-                            setResetTarget(u);
-                            setResetPassword("");
-                            setResetConfirm("");
-                            setFormError(null);
-                          }}
-                          title="Reset sandi"
-                          aria-label={`Reset sandi ${u.name}`}
-                        >
-                          <KeyRound className="h-4 w-4" />
-                        </button>
-                        {u.id !== me?.id && (
-                          <>
-                            <button
-                              className="btn-icon"
-                              onClick={() => toggleStatus(u)}
-                              title={u.is_active ? "Nonaktifkan" : "Aktifkan"}
-                              aria-label={u.is_active ? "Nonaktifkan" : "Aktifkan"}
-                            >
-                              {u.is_active ? <UserX className="h-4 w-4" /> : <UserCheck className="h-4 w-4" />}
-                            </button>
-                            <button
-                              className="btn-icon hover:bg-red-50 hover:text-red-600"
-                              onClick={() => setDeleteTarget(u)}
-                              title="Hapus"
-                              aria-label={`Hapus ${u.name}`}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </td>
+                      <p className="truncate text-sm text-slate-500">{u.email}</p>
+                    </div>
+                    {renderStatus(u)}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <p className="text-sm text-slate-600">
+                      {u.role_label || ROLE_LABEL[u.role]}
+                      {u.prodi?.code && <span className="font-mono text-slate-500"> · {u.prodi.code}</span>}
+                      <span className="data-mono block">{u.nim || u.nip || "—"}</span>
+                    </p>
+                    {renderActions(u)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50/70 text-xs text-slate-500">
+                  <tr>
+                    <th className="px-5 py-2.5 font-medium">Pengguna</th>
+                    <th className="px-4 py-2.5 font-medium">NIM / NIP</th>
+                    <th className="px-4 py-2.5 font-medium">Peran</th>
+                    <th className="px-4 py-2.5 font-medium">Prodi</th>
+                    <th className="px-4 py-2.5 font-medium">Status</th>
+                    <th className="px-4 py-2.5" />
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {users.map((u) => (
+                    <tr key={u.id} className="group hover:bg-slate-50">
+                      <td className="px-5 py-3">
+                        <p className="font-medium text-slate-900">{u.name}</p>
+                        <p className="text-xs text-slate-500">{u.email}</p>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-600">{u.nim || u.nip || "—"}</td>
+                      <td className="px-4 py-3 text-slate-700">{u.role_label || ROLE_LABEL[u.role]}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-600">{u.prodi?.code || "—"}</td>
+                      <td className="px-4 py-3">{renderStatus(u)}</td>
+                      <td className="px-4 py-3">{renderActions(u)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
-        {!loading && <Pagination page={page} totalPages={totalPages} total={total} shown={users.length} onChange={setPage} noun="pengguna" />}
+        {!loading && (
+          <Pagination page={page} totalPages={totalPages} total={total} shown={users.length} onChange={setPage} noun="pengguna" />
+        )}
       </section>
 
       <ImportUsersModal
@@ -455,16 +500,29 @@ export default function UserManagementPage() {
           {formError && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label className="field-label" htmlFor="u-name">Nama lengkap</label>
+              <label className="field-label" htmlFor="u-name">
+                Nama lengkap
+              </label>
               <input id="u-name" className="input" value={formName} onChange={(e) => setFormName(e.target.value)} required />
             </div>
             <div className="sm:col-span-2">
-              <label className="field-label" htmlFor="u-email">Email</label>
-              <input id="u-email" type="email" className="input" value={formEmail} onChange={(e) => setFormEmail(e.target.value)} required />
+              <label className="field-label" htmlFor="u-email">
+                Email
+              </label>
+              <input
+                id="u-email"
+                type="email"
+                className="input"
+                value={formEmail}
+                onChange={(e) => setFormEmail(e.target.value)}
+                required
+              />
             </div>
             {createOpen && (
               <div className="sm:col-span-2">
-                <label className="field-label" htmlFor="u-pass">Sandi awal</label>
+                <label className="field-label" htmlFor="u-pass">
+                  Sandi awal
+                </label>
                 <input
                   id="u-pass"
                   type="text"
@@ -477,7 +535,9 @@ export default function UserManagementPage() {
               </div>
             )}
             <div>
-              <label className="field-label" htmlFor="u-role">Peran</label>
+              <label className="field-label" htmlFor="u-role">
+                Peran
+              </label>
               <select id="u-role" className="select" value={formRole} onChange={(e) => setFormRole(e.target.value)}>
                 {ROLE_KEYS.map((k) => (
                   <option key={k} value={k}>
@@ -507,12 +567,16 @@ export default function UserManagementPage() {
             </div>
             {formRole === "mahasiswa" ? (
               <div>
-                <label className="field-label" htmlFor="u-nim">NIM</label>
+                <label className="field-label" htmlFor="u-nim">
+                  NIM
+                </label>
                 <input id="u-nim" className="input font-mono" value={formNim} onChange={(e) => setFormNim(e.target.value)} required />
               </div>
             ) : (
               <div>
-                <label className="field-label" htmlFor="u-nip">NIP</label>
+                <label className="field-label" htmlFor="u-nip">
+                  NIP
+                </label>
                 <input
                   id="u-nip"
                   className="input font-mono"
@@ -523,7 +587,9 @@ export default function UserManagementPage() {
               </div>
             )}
             <div>
-              <label className="field-label" htmlFor="u-phone">Telepon <span className="font-normal text-slate-400">(opsional)</span></label>
+              <label className="field-label" htmlFor="u-phone">
+                Telepon <span className="font-normal text-slate-400">(opsional)</span>
+              </label>
               <input id="u-phone" className="input font-mono" value={formPhone} onChange={(e) => setFormPhone(e.target.value)} />
             </div>
           </div>
@@ -552,12 +618,30 @@ export default function UserManagementPage() {
         <form id="reset-form" onSubmit={submitReset} className="space-y-4">
           {formError && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
           <div>
-            <label className="field-label" htmlFor="r-pass">Sandi baru</label>
-            <input id="r-pass" type="password" className="input" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} required />
+            <label className="field-label" htmlFor="r-pass">
+              Sandi baru
+            </label>
+            <input
+              id="r-pass"
+              type="password"
+              className="input"
+              value={resetPassword}
+              onChange={(e) => setResetPassword(e.target.value)}
+              required
+            />
           </div>
           <div>
-            <label className="field-label" htmlFor="r-confirm">Ulangi sandi baru</label>
-            <input id="r-confirm" type="password" className="input" value={resetConfirm} onChange={(e) => setResetConfirm(e.target.value)} required />
+            <label className="field-label" htmlFor="r-confirm">
+              Ulangi sandi baru
+            </label>
+            <input
+              id="r-confirm"
+              type="password"
+              className="input"
+              value={resetConfirm}
+              onChange={(e) => setResetConfirm(e.target.value)}
+              required
+            />
           </div>
           <p className="text-xs text-slate-500">Semua sesi pengguna akan dicabut dan ia wajib mengganti sandi saat login berikutnya.</p>
         </form>
