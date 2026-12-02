@@ -310,7 +310,7 @@ export default function FileExplorerPage() {
                   <div className="min-w-0">
                     <Link
                       href={`/berkas/${doc.id}`}
-                      className="block truncate text-sm font-medium text-slate-900 hover:text-accent-700"
+                      className="line-clamp-2 text-sm sm:block sm:truncate font-medium text-slate-900 hover:text-accent-700"
                     >
                       {doc.title}
                     </Link>
