@@ -408,6 +408,17 @@ Secara umum, urutan kerja untuk menjalankan aplikasi secara lokal adalah:
 6. Jalankan background worker jika diperlukan untuk menguji proses retensi.
 7. Jalankan frontend.
 8. Buka `http://localhost:3000` melalui browser.
+
+### 10.8 Menjalankan dengan Docker dan deploy
+
+Seluruh sistem (MySQL 8, migrasi, API, worker, frontend) dapat dijalankan dengan satu perintah:
+
+```bash
+cp .env.example .env   # ganti nilai rahasia
+docker compose up -d --build
+```
+
+Panduan deploy ke Railway, Vercel + Railway, atau VPS ada di [docs/DEPLOY.md](docs/DEPLOY.md).
  
 ---
  
