@@ -272,26 +272,26 @@ export default function DocumentDetailPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={handleDownload} className="btn-primary">
+          <button onClick={handleDownload} className="btn-primary w-full sm:w-auto">
             <Download className="h-4 w-4" /> Unduh
           </button>
-          <button onClick={copyLink} className="btn-secondary" title="Salin tautan">
+          <button onClick={copyLink} className="btn-secondary flex-1 sm:flex-none" title="Salin tautan">
             <Link2 className="h-4 w-4" /> Salin tautan
           </button>
           {canEdit && (
-            <button onClick={() => setEditOpen(true)} className="btn-secondary">
+            <button onClick={() => setEditOpen(true)} className="btn-secondary flex-1 sm:flex-none">
               <Edit3 className="h-4 w-4" /> Ubah
             </button>
           )}
           {visAction && (
-            <button onClick={() => setVisTarget(visAction!.target)} className="btn-secondary">
+            <button onClick={() => setVisTarget(visAction!.target)} className="btn-secondary flex-1 sm:flex-none">
               {visAction.icon} {visAction.label}
             </button>
           )}
           {canDelete && (
             <button
               onClick={() => setDeleteOpen(true)}
-              className="btn-icon h-9 w-9 border border-slate-300 hover:border-red-300 hover:bg-red-50 hover:text-red-600"
+              className="btn-icon h-[42px] w-[42px] shrink-0 border border-slate-300 hover:border-red-300 hover:bg-red-50 hover:text-red-600"
               title="Hapus"
               aria-label="Hapus berkas"
             >
