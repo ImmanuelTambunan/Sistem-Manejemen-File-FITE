@@ -123,6 +123,11 @@ func New(cfg config.Config, auth *service.AuthService, h Handlers, ready func(co
 	u.PATCH("/:id/password", sa, w(h.User.ResetPassword))
 	u.DELETE("/:id", sa, w(h.User.Destroy))
 
+	// 5b. Provisioning akun massal (CSV) khusus Super Admin
+	adm := g.Group("/admin", sa)
+	adm.POST("/users/import", w(h.User.ImportCSV))
+	adm.GET("/users/import/template", w(h.User.ImportTemplate))
+
 	// 6. Dashboard Statistics
 	d := g.Group("/dashboard")
 	d.GET("/summary", w(h.Dashboard.Summary))
