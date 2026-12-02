@@ -245,7 +245,7 @@ export default function DashboardPage() {
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_360px]">
         {/* Berkas terbaru */}
         <section>
           <div className="mb-3 flex items-center justify-between">
@@ -275,7 +275,7 @@ export default function DashboardPage() {
                     <Link href={`/berkas/${d.id}`} className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-slate-50">
                       <FileIcon ext={d.extension} />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-slate-900">{d.title}</p>
+                        <p className="line-clamp-2 text-sm font-medium text-slate-900 sm:truncate">{d.title}</p>
                         <p className="text-xs text-slate-500">
                           {d.category?.name}
                           <span className="mx-1.5" aria-hidden>·</span>
