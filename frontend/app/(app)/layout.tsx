@@ -21,6 +21,7 @@ import {
   Menu,
   X,
   ShieldAlert,
+  MoreHorizontal,
   Activity,
 } from "lucide-react";
 import { timeAgo } from "@/lib/format";
@@ -110,16 +111,25 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     .map((w) => w[0]?.toUpperCase())
     .join("");
   const idNumber = user.nim || user.nip;
+  const isVerifier = user.role === "baak" || user.role === "super_admin";
+  const bottomItems = [
+    { href: "/dashboard", iconName: "LayoutDashboard", short: "Beranda" },
+    { href: "/berkas", iconName: "FolderArchive", short: "Berkas" },
+    { href: "/publik", iconName: "Globe", short: "Publik" },
+    isVerifier
+      ? { href: "/verifikasi", iconName: "CheckSquare", short: "Verifikasi" }
+      : { href: "/notifikasi", iconName: "Bell", short: "Notifikasi" },
+  ];
 
   return (
     <div className="flex min-h-screen bg-canvas">
       {sidebarOpen && (
-        <div className="fixed inset-0 z-40 bg-navy-950/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
+        <div className="fixed inset-0 z-40 animate-overlay-in bg-navy-950/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col bg-navy text-slate-300 transition-transform duration-200 lg:sticky ${
+        className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col bg-navy text-slate-300 transition-transform duration-300 ease-smooth lg:sticky ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
@@ -146,7 +156,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 onClick={() => setSidebarOpen(false)}
-                className={`relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors ${
+                className={`relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] transition-colors ${
                   active ? "bg-white/10 font-medium text-white" : "text-navy-100/80 hover:bg-white/5 hover:text-white"
                 }`}
               >
@@ -219,7 +229,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               {notifDropdownOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setNotifDropdownOpen(false)} aria-hidden />
-                  <div className="absolute right-0 z-50 mt-2 w-80 animate-fade-in overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                  <div className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] animate-pop-in overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
                     <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
                       <span className="text-sm font-semibold text-navy">Notifikasi</span>
                       <Link
@@ -256,7 +266,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:py-8">
           {!isAuthorized ? (
             <div className="mx-auto max-w-md py-16 text-center">
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
@@ -271,9 +281,50 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           ) : (
-            children
+            <div key={pathname} className="animate-fade-in">
+              {children}
+            </div>
           )}
         </main>
+
+        {/* Navigasi bawah untuk ponsel */}
+        <nav
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+          aria-label="Navigasi utama"
+        >
+          <div className="mx-auto grid max-w-md grid-cols-5">
+            {bottomItems.map((item) => {
+              const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`relative flex flex-col items-center gap-1 py-2.5 text-[11.5px] font-medium transition-colors ${
+                    active ? "text-accent-700" : "text-slate-500 active:text-navy"
+                  }`}
+                >
+                  {active && <span className="absolute top-0 h-[3px] w-8 rounded-b bg-accent-600" />}
+                  <span className="relative">
+                    {ICON_MAP[item.iconName]}
+                    {item.href === "/notifikasi" && unreadCount > 0 && (
+                      <span className="absolute -right-2 -top-1.5 min-w-[18px] rounded-full bg-accent-600 px-1 text-center font-mono text-[10.5px] leading-[18px] text-white">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
+                  </span>
+                  {item.short}
+                </Link>
+              );
+            })}
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="flex flex-col items-center gap-1 py-2.5 text-[11.5px] font-medium text-slate-500 active:text-navy"
+            >
+              <MoreHorizontal className="h-[18px] w-[18px]" />
+              Lainnya
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
   );
