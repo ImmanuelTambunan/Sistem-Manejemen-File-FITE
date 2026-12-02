@@ -41,7 +41,9 @@ interface DocumentDetail {
   extension: string;
   mime_type: string;
   size_kb: number;
-  category: { id: number; name: string };
+  category: { id: number; name: string; allows_custom?: boolean };
+  custom_category?: string | null;
+  category_label?: string;
   prodi?: { id: number; name: string; code: string } | null;
   uploader: UserRef;
   owner: UserRef;
@@ -55,6 +57,7 @@ interface DocumentDetail {
 interface Category {
   id: number;
   name: string;
+  allows_custom?: boolean;
 }
 
 const PREVIEWABLE = ["pdf", "png", "jpg", "jpeg"];
@@ -77,6 +80,7 @@ export default function DocumentDetailPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editCategoryId, setEditCategoryId] = useState<number | "">("");
+  const [editCustom, setEditCustom] = useState("");
   const [updating, setUpdating] = useState(false);
 
   const [visTarget, setVisTarget] = useState<"public" | "private" | null>(null);
@@ -93,6 +97,7 @@ export default function DocumentDetailPage() {
       setEditTitle(res.data.title);
       setEditDesc(res.data.description || "");
       setEditCategoryId(res.data.category.id);
+      setEditCustom(res.data.custom_category || "");
     } catch (err) {
       setError(errMessage(err, "Berkas tidak ditemukan atau Anda tidak memiliki hak akses."));
     } finally {
@@ -169,15 +174,22 @@ export default function DocumentDetailPage() {
     }
   };
 
+  const editNeedsCustom = !!categories.find((c) => c.id === editCategoryId)?.allows_custom;
+
   const handleUpdateMetadata = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!doc || !editTitle.trim() || !editCategoryId) return;
+    if (editNeedsCustom && !editCustom.trim()) {
+      toast.error("Tuliskan jenis berkas untuk kategori Lainnya.");
+      return;
+    }
     setUpdating(true);
     try {
       await api.patch(`/api/v1/documents/${doc.id}`, {
         title: editTitle.trim(),
         description: editDesc.trim(),
         category_id: Number(editCategoryId),
+        ...(editNeedsCustom ? { custom_category: editCustom.trim() } : {}),
       });
       toast.success("Data berkas diperbarui");
       setEditOpen(false);
@@ -267,7 +279,9 @@ export default function DocumentDetailPage() {
             <div className="mt-2.5 flex flex-wrap gap-1.5">
               <VisibilityBadge visibility={doc.visibility} />
               <VerificationBadge status={doc.verification_status} long />
-              <span className="badge bg-slate-100 text-slate-600">{doc.category.name}</span>
+              <span className="badge bg-slate-100 text-slate-600" title={doc.custom_category ? `Kategori: ${doc.category.name}` : undefined}>
+                {doc.category_label || doc.category.name}
+              </span>
             </div>
           </div>
         </div>
@@ -436,10 +450,20 @@ export default function DocumentDetailPage() {
             >
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {c.allows_custom ? `${c.name} (ketik sendiri)` : c.name}
                 </option>
               ))}
             </select>
+            {editNeedsCustom && (
+              <input
+                aria-label="Jenis berkas"
+                className="input mt-2 animate-fade-in"
+                value={editCustom}
+                onChange={(e) => setEditCustom(e.target.value)}
+                maxLength={100}
+                placeholder="Tulis jenis berkas, mis. Sertifikat Lomba"
+              />
+            )}
           </div>
           <div>
             <label className="field-label" htmlFor="ed-desc">
