@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, getAccessToken, getApiUrl, setAccessToken, setOnUnauthorized } from "@/lib/api";
+import { apiFetch, getAccessToken, getApiUrl, refreshAccessToken, setAccessToken, setOnUnauthorized } from "@/lib/api";
 
 const BASE = "http://localhost:8080";
 
@@ -94,5 +94,36 @@ describe("apiFetch", () => {
       code: "VALIDATION",
       errors: { title: ["wajib"] },
     });
+  });
+});
+
+describe("refreshAccessToken", () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => vi.stubGlobal("fetch", fetchMock));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockReset();
+  });
+
+  it("menggabungkan panggilan bersamaan menjadi satu permintaan refresh", async () => {
+    let resolve!: (r: Response) => void;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (resolve = r)));
+
+    const a = refreshAccessToken();
+    const b = refreshAccessToken();
+    resolve(json(200, { success: true, message: "ok", data: { access_token: "tunggal" } }));
+
+    expect(await a).toBe("tunggal");
+    expect(await b).toBe("tunggal");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("dapat melakukan refresh baru setelah yang sebelumnya selesai", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { success: true, message: "ok", data: { access_token: "t1" } }))
+      .mockResolvedValueOnce(json(200, { success: true, message: "ok", data: { access_token: "t2" } }));
+    expect(await refreshAccessToken()).toBe("t1");
+    expect(await refreshAccessToken()).toBe("t2");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

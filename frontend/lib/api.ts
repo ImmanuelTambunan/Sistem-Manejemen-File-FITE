@@ -40,7 +40,24 @@ function onRefreshed(token: string | null) {
   refreshSubscribers = [];
 }
 
-export async function refreshAccessToken(): Promise<string | null> {
+let refreshInFlight: Promise<string | null> | null = null;
+
+/**
+ * Menukar cookie refresh dengan access token baru. Panggilan yang bersamaan
+ * (mis. efek React StrictMode atau beberapa respons 401 sekaligus) berbagi satu
+ * permintaan, karena backend merotasi refresh token dan menganggap pemakaian
+ * ulang token lama sebagai pencurian sesi lalu mencabut sesi.
+ */
+export function refreshAccessToken(): Promise<string | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = doRefresh().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function doRefresh(): Promise<string | null> {
   try {
     const res = await fetch(getApiUrl("/auth/refresh"), {
       method: "POST",
