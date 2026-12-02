@@ -1,0 +1,10 @@
+.env
+.env.*
+!.env.example
+uploads/
+bin/
+tmp/
+*.test
+*.out
+Dockerfile
+.dockerignore
