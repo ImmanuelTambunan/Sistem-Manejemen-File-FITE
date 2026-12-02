@@ -1,4 +1,7 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+// Kosong = origin yang sama: permintaan /api/* diteruskan Next.js ke backend
+// (lihat next.config.mjs). Isi NEXT_PUBLIC_API_URL hanya bila API sengaja
+// dipanggil langsung dari browser di origin lain.
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 // IN-MEMORY TOKEN STORAGE (NO LOCALSTORAGE FOR XSS DEFENSE)
 let inMemoryAccessToken: string | null = null;
