@@ -47,8 +47,11 @@ npm run start
 
 ## Konfigurasi Lingkungan
 
-Konfigurasi dibaca melalui file `.env.local` pada direktori root frontend:
+Konfigurasi dibaca melalui file `.env.local` pada direktori root frontend (contoh lengkap di `.env.example`):
 
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:8080
+API_INTERNAL_URL=http://localhost:8080
+NEXT_PUBLIC_API_URL=
 ```
+
+Browser selalu memanggil `/api/...` di origin frontend, lalu Next.js meneruskannya ke `API_INTERNAL_URL` (lihat `next.config.mjs`). Dengan begitu cookie `refresh_token` (SameSite=Strict) tetap terkirim dan tidak perlu pengaturan CORS. `API_INTERNAL_URL` dibaca saat build.
