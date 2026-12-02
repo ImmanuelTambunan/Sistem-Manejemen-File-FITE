@@ -84,19 +84,22 @@ func toUserRef(u domain.User) UserRef {
 }
 
 type DocumentResponse struct {
-	ID                 uint      `json:"id"`
-	Title              string    `json:"title"`
-	Description        *string   `json:"description"`
-	OriginalName       string    `json:"original_name"`
-	FileName           string    `json:"file_name"`
-	Extension          string    `json:"extension"`
-	MimeType           string    `json:"mime_type"`
-	SizeKB             uint      `json:"size_kb"`
-	FileSizeBytes      int64     `json:"file_size_bytes"`
-	Category           struct {
-		ID   uint   `json:"id"`
-		Name string `json:"name"`
+	ID            uint    `json:"id"`
+	Title         string  `json:"title"`
+	Description   *string `json:"description"`
+	OriginalName  string  `json:"original_name"`
+	FileName      string  `json:"file_name"`
+	Extension     string  `json:"extension"`
+	MimeType      string  `json:"mime_type"`
+	SizeKB        uint    `json:"size_kb"`
+	FileSizeBytes int64   `json:"file_size_bytes"`
+	Category      struct {
+		ID           uint   `json:"id"`
+		Name         string `json:"name"`
+		AllowsCustom bool   `json:"allows_custom"`
 	} `json:"category"`
+	CustomCategory     *string   `json:"custom_category"`
+	CategoryLabel      string    `json:"category_label"`
 	Prodi              *ProdiRef `json:"prodi"`
 	Uploader           UserRef   `json:"uploader"`
 	Owner              UserRef   `json:"owner"`
@@ -129,7 +132,12 @@ func toDocumentResponse(d *domain.Document) DocumentResponse {
 		ArchivedAt:         tsp(d.ArchivedAt),
 		CreatedAt:          ts(d.CreatedAt),
 	}
-	r.Category.ID, r.Category.Name = d.Category.ID, d.Category.Name
+	r.Category.ID, r.Category.Name, r.Category.AllowsCustom = d.Category.ID, d.Category.Name, d.Category.AllowsCustom
+	r.CustomCategory = d.CustomCategory
+	r.CategoryLabel = d.Category.Name
+	if d.CustomCategory != nil && *d.CustomCategory != "" {
+		r.CategoryLabel = *d.CustomCategory
+	}
 	base := "/api/v1/documents/" + strconv.FormatUint(uint64(d.ID), 10)
 	r.Links.Self, r.Links.Download = base, base+"/download"
 	return r
