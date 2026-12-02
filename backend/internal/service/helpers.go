@@ -77,11 +77,16 @@ func openVerification(tx *gorm.DB, doc *domain.Document, uploaderName string) er
 }
 
 // VisibleTo: cakupan baca per peran (sumber kebenaran tunggal untuk daftar dan otorisasi).
+//
+// Berkas mahasiswa yang masih pending atau ditolak hanya boleh dilihat pemiliknya,
+// BAAK, dan Super Admin; peran lain (dekan, kaprodi, dosen) baru melihatnya setelah disetujui.
 func VisibleTo(u *domain.User) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		switch u.Role.Key {
-		case domain.RoleSuperAdmin, domain.RoleDekan, domain.RoleBaak:
+		case domain.RoleSuperAdmin, domain.RoleBaak:
 			return db
+		case domain.RoleDekan:
+			return db.Where("(NOT "+studentUnderReview+" OR documents.uploader_id = ? OR documents.owner_id = ?)", u.ID, u.ID)
 		}
 		conds := []string{"documents.uploader_id = ?", "documents.owner_id = ?"}
 		args := []any{u.ID, u.ID}
@@ -99,9 +104,13 @@ func VisibleTo(u *domain.User) func(*gorm.DB) *gorm.DB {
 				args = append(args, domain.RoleMahasiswa, *u.ProdiID)
 			}
 		}
-		return db.Where("("+strings.Join(conds, " OR ")+")", args...)
+		db = db.Where("("+strings.Join(conds, " OR ")+")", args...)
+		return db.Where("(NOT "+studentUnderReview+" OR documents.uploader_id = ? OR documents.owner_id = ?)", u.ID, u.ID)
 	}
 }
+
+// studentUnderReview: berkas milik mahasiswa yang belum disetujui (pending/rejected).
+const studentUnderReview = "(documents.owner_role = 'mahasiswa' AND documents.verification_status IS NOT NULL AND documents.verification_status IN ('pending','rejected'))"
 
 func CanUpdateDocument(u *domain.User, d *domain.Document) bool {
 	return u.Role.Key == domain.RoleSuperAdmin || d.UploaderID == u.ID ||

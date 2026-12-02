@@ -221,6 +221,9 @@ func (h *DocumentHandler) UpdateVisibility(c *gin.Context) error {
 	if !service.CanChangeVisibility(user, doc) {
 		return apperr.Forbidden("")
 	}
+	if user.Role.Key == domain.RoleMahasiswa && req.Visibility == "private" {
+		return service.ErrStudentMustBePublic()
+	}
 	updated, err := h.svc.ChangeVisibility(c.Request.Context(), user, id, req.Visibility)
 	if err != nil {
 		return err

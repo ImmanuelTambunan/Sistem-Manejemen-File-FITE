@@ -175,7 +175,8 @@ func TestDocumentHandler_FullLifecycle(t *testing.T) {
 	_ = json.Unmarshal(wUpload.Body.Bytes(), &uploadResp)
 	docID := uploadResp.Data.ID
 
-	if docID == 0 || uploadResp.Data.Visibility != "private" {
+	// mahasiswa meminta private, tetapi aturan bisnis memaksa public + pending
+	if docID == 0 || uploadResp.Data.Visibility != "public" {
 		t.Fatalf("unexpected upload response: %+v", uploadResp)
 	}
 
@@ -195,16 +196,16 @@ func TestDocumentHandler_FullLifecycle(t *testing.T) {
 		t.Errorf("expected X-Content-Type-Options: nosniff, got %q", nosniff)
 	}
 
-	// 3. Change Visibility to Public (PATCH /api/v1/documents/:id/visibility)
-	visPayload := `{"visibility":"public"}`
+	// 3. Mahasiswa tries to make it Private (PATCH /api/v1/documents/:id/visibility) -> 403
+	visPayload := `{"visibility":"private"}`
 	visReq := httptest.NewRequest("PATCH", fmt.Sprintf("/api/v1/documents/%d/visibility", docID), bytes.NewBufferString(visPayload))
 	visReq.Header.Set("Content-Type", "application/json")
 	visReq.Header.Set("Authorization", "Bearer "+mhsToken)
 	wVis := httptest.NewRecorder()
 	engine.ServeHTTP(wVis, visReq)
 
-	if wVis.Code != http.StatusOK {
-		t.Fatalf("expected 200 on update visibility, got %d: %s", wVis.Code, wVis.Body.String())
+	if wVis.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when mahasiswa switches to private, got %d: %s", wVis.Code, wVis.Body.String())
 	}
 
 	// 4. BAAK lists verifications (GET /api/v1/verifications)

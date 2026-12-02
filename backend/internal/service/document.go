@@ -191,6 +191,12 @@ func (s *DocumentService) Create(ctx context.Context, in CreateInput) (*domain.D
 		return nil, apperr.Forbidden("Kategori ini tidak diizinkan untuk peran Anda.")
 	}
 
+	// Aturan bisnis: arsip mahasiswa wajib publik dan selalu melalui verifikasi BAAK,
+	// agar repositori fakultas tidak dipakai sebagai penyimpanan pribadi.
+	if actor.Role.Key == domain.RoleMahasiswa {
+		in.Public = true
+	}
+
 	privileged := actor.Role.Key == domain.RoleSuperAdmin || actor.Role.Key == domain.RoleBaak
 	if !privileged {
 		fields := map[string][]string{}
@@ -372,14 +378,23 @@ func (s *DocumentService) UpdateMeta(ctx context.Context, actor *domain.User, d 
 	return s.Get(ctx, d.ID)
 }
 
+// ErrStudentMustBePublic dikembalikan bila mahasiswa mencoba menjadikan berkasnya privat.
+func ErrStudentMustBePublic() error {
+	return apperr.Forbidden("Berkas mahasiswa wajib berstatus publik dan tidak dapat diubah menjadi privat.")
+}
+
 func (s *DocumentService) ChangeVisibility(ctx context.Context, actor *domain.User, id uint, target string) (*domain.Document, error) {
+	if target == "private" && actor.Role.Key == domain.RoleMahasiswa {
+		return nil, ErrStudentMustBePublic()
+	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var doc domain.Document
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&doc, id).Error; err != nil {
 			return err
 		}
 		if target == "public" {
-			if doc.Visibility == "public" {
+			resubmit := doc.VerificationStatus != nil && *doc.VerificationStatus == "rejected"
+			if doc.Visibility == "public" && !resubmit {
 				return apperr.Conflict("Berkas sudah berstatus publik.")
 			}
 			pending := "pending"
