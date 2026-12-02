@@ -58,6 +58,9 @@ func TestConfigLoadSuccess(t *testing.T) {
 	if cfg.GraceDays != 90 {
 		t.Errorf("expected GraceDays 90, got %d", cfg.GraceDays)
 	}
+	if cfg.UserRateLimit != 60 {
+		t.Errorf("expected default UserRateLimit 60, got %d", cfg.UserRateLimit)
+	}
 	if cfg.IsProd() {
 		t.Errorf("expected IsProd to be false")
 	}
@@ -142,4 +145,27 @@ func TestConfigStorageDriver(t *testing.T) {
 			t.Fatal("expected error for invalid STORAGE_DRIVER ftp")
 		}
 	})
+}
+
+func TestConfigUserRateLimitOverride(t *testing.T) {
+	cleanup := setEnvMap(map[string]string{
+		"DB_DSN":          "fite_app:secret@tcp(127.0.0.1:3306)/fite_arsip",
+		"JWT_SECRET":      "1234567890123456789012345678901234",
+		"ALLOWED_ORIGIN":  "http://localhost:3000",
+		"USER_RATE_LIMIT": "600",
+	})
+	defer cleanup()
+
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.UserRateLimit != 600 {
+		t.Errorf("expected UserRateLimit 600, got %d", cfg.UserRateLimit)
+	}
+
+	_ = os.Setenv("USER_RATE_LIMIT", "0")
+	if _, err := config.Load(); err == nil {
+		t.Error("expected error for USER_RATE_LIMIT=0")
+	}
 }

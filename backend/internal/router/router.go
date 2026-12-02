@@ -65,8 +65,12 @@ func New(cfg config.Config, auth *service.AuthService, h Handlers, ready func(co
 	pub.POST("/refresh", w(h.Auth.Refresh))
 	pub.POST("/logout", w(h.Auth.Logout))
 
-	// ---- terautentikasi: Bearer + sesi aktif + 60 permintaan/menit/pengguna ----
-	userLimiter := middleware.NewUserLimiter(60)
+	// ---- terautentikasi: Bearer + sesi aktif + USER_RATE_LIMIT (default 60) permintaan/menit/pengguna ----
+	rateLimit := cfg.UserRateLimit
+	if rateLimit < 1 {
+		rateLimit = 60
+	}
+	userLimiter := middleware.NewUserLimiter(rateLimit)
 	authed := api.Group("", middleware.Auth(auth), userLimiter.Middleware())
 	authed.GET("/auth/me", w(h.Auth.Me)) // boleh walau wajib ganti sandi
 	authed.PUT("/auth/password", w(h.Auth.ChangePassword))

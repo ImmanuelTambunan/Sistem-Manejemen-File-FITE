@@ -21,6 +21,7 @@ type Config struct {
 	StorageLocalPath            string // path direktori penyimpanan lokal (default: "./uploads")
 	GCSBucket, GCSCredentials   string
 	RetentionYears, GraceDays   int
+	UserRateLimit               int // permintaan/menit/pengguna (default 60)
 	Timezone                    string
 	MaxFileBytes                int64 // 10 MB
 	MaxUploadBody, MaxJSONBody  int64 // 11 MB, 1 MB
@@ -78,6 +79,9 @@ func Load() (Config, error) {
 	if c.GraceDays, err = integer("RETENTION_GRACE_DAYS", 90); err != nil {
 		return c, err
 	}
+	if c.UserRateLimit, err = integer("USER_RATE_LIMIT", 60); err != nil {
+		return c, err
+	}
 
 	var problems []string
 	if c.DBDSN == "" {
@@ -88,6 +92,9 @@ func Load() (Config, error) {
 	}
 	if c.AllowedOrigin == "" {
 		problems = append(problems, "ALLOWED_ORIGIN wajib")
+	}
+	if c.UserRateLimit < 1 {
+		problems = append(problems, "USER_RATE_LIMIT minimal 1")
 	}
 	if c.StorageDriver != "local" && c.StorageDriver != "gcs" && c.StorageDriver != "memory" {
 		problems = append(problems, "STORAGE_DRIVER harus berupa 'local', 'gcs', atau 'memory'")
