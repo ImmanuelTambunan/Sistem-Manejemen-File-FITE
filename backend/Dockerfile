@@ -1,6 +1,10 @@
 # syntax=docker/dockerfile:1
-# Image backend SIFITE: berisi tiga binary (api, worker, seed) dan folder migrasi.
-# Pilih binary lewat perintah kontainer, mis. `/app/api` (default) atau `/app/worker`.
+# Image backend SIFITE: berisi binary api, worker, seed, alat migrasi, dan folder migrasi.
+# Pilih perintah kontainer:
+#   /app/api              API HTTP (bawaan)
+#   /app/worker           worker retensi terjadwal
+#   /app/migrate-up.sh    jalankan migrasi SQL lalu keluar
+#   /app/start-all.sh     migrasi + worker + API dalam satu kontainer (PaaS satu volume)
 
 FROM golang:1.26-alpine AS build
 WORKDIR /src
@@ -19,8 +23,10 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 RUN addgroup -S app && adduser -S -G app app \
  && mkdir -p /app/uploads && chown -R app:app /app
 WORKDIR /app
+COPY --from=migrate/migrate:v4.18.1 /usr/local/bin/migrate /usr/local/bin/migrate
 COPY --from=build /out/ /app/
 COPY migrations /app/migrations
+COPY --chmod=755 scripts/*.sh /app/
 USER app
 ENV APP_ENV=production \
     HTTP_ADDR=:8080 \
