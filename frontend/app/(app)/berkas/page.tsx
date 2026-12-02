@@ -39,6 +39,7 @@ interface DocumentItem {
   mime_type: string;
   size_kb: number;
   category: { id: number; name: string };
+  category_label?: string;
   prodi?: { id: number; name: string; code: string } | null;
   uploader: UserRef;
   owner: UserRef;
@@ -315,7 +316,7 @@ export default function FileExplorerPage() {
                       {doc.title}
                     </Link>
                     <p className="flex items-center gap-1.5 truncate text-xs text-slate-500">
-                      <span className="truncate">{doc.category?.name || "Umum"}</span>
+                      <span className="truncate">{doc.category_label || doc.category?.name || "Umum"}</span>
                       {doc.prodi?.code && (
                         <>
                           <span aria-hidden>·</span>

@@ -28,6 +28,7 @@ interface RecentDocument {
   verification_status?: string | null;
   created_at: string;
   category?: { name: string };
+  category_label?: string;
   prodi?: { code: string } | null;
 }
 
@@ -277,7 +278,7 @@ export default function DashboardPage() {
                       <div className="min-w-0 flex-1">
                         <p className="line-clamp-2 text-sm font-medium text-slate-900 sm:truncate">{d.title}</p>
                         <p className="text-xs text-slate-500">
-                          {d.category?.name}
+                          {d.category_label || d.category?.name}
                           <span className="mx-1.5" aria-hidden>·</span>
                           <span className="font-mono">{formatSize(d.size_kb)}</span>
                           <span className="mx-1.5" aria-hidden>·</span>

@@ -26,6 +26,7 @@ interface PublicDocument {
   extension: string;
   size_kb: number;
   category: { id: number; name: string };
+  category_label?: string;
   prodi?: { id: number; name: string; code: string } | null;
   uploader: { name: string; role: string };
   owner?: { name: string; role: string; nim?: string | null; nip?: string | null };
@@ -215,7 +216,7 @@ export default function PublicExplorerPage() {
                   </Link>
                   {doc.description && <p className="mt-0.5 line-clamp-2 text-sm text-slate-500">{doc.description}</p>}
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
-                    <span>{doc.category?.name}</span>
+                    <span>{doc.category_label || doc.category?.name}</span>
                     {doc.prodi?.code && (
                       <>
                         <span className="mx-1.5" aria-hidden>·</span>
