@@ -99,7 +99,7 @@ function TrendChart({ data }: { data: TrendItem[] }) {
           <span className="font-mono text-navy">{total}</span> berkas · 12 bulan
         </span>
       </div>
-      <div className="relative mt-5 flex h-40 items-end gap-[2px] border-b border-slate-200" role="img" aria-label="Grafik unggahan per bulan">
+      <div className="relative mt-10 flex h-40 items-end gap-[2px] border-b border-slate-200" role="img" aria-label="Grafik unggahan per bulan">
         {/* garis bantu tengah */}
         <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-slate-200" aria-hidden />
         {data.map((d, i) => {
