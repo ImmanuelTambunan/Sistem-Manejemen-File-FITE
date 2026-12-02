@@ -171,11 +171,23 @@ func (h *DocumentHandler) Download(c *gin.Context) error {
 	}
 	defer rc.Close()
 
-	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": doc.OriginalName}))
+	c.Header("Content-Disposition", mime.FormatMediaType(dispositionFor(c.Query("mode"), doc.Extension), map[string]string{"filename": doc.OriginalName}))
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Cache-Control", "private, no-store")
 	c.DataFromReader(http.StatusOK, size, doc.MimeType, rc, nil)
 	return nil
+}
+
+// previewableExt: jenis berkas yang aman ditampilkan inline di peramban.
+var previewableExt = map[string]bool{"pdf": true, "png": true, "jpg": true}
+
+// dispositionFor mengembalikan "inline" untuk ?mode=preview pada berkas yang dapat
+// dipratinjau, selain itu "attachment" agar peramban mengunduhnya.
+func dispositionFor(mode, ext string) string {
+	if mode == "preview" && previewableExt[ext] {
+		return "inline"
+	}
+	return "attachment"
 }
 
 func (h *DocumentHandler) Update(c *gin.Context) error {

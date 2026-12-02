@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -189,8 +190,20 @@ func TestDocumentHandler_FullLifecycle(t *testing.T) {
 	if wDl.Code != http.StatusOK {
 		t.Fatalf("expected 200 on download, got %d: %s", wDl.Code, wDl.Body.String())
 	}
-	if cd := wDl.Header().Get("Content-Disposition"); cd == "" {
-		t.Errorf("expected Content-Disposition header")
+	if cd := wDl.Header().Get("Content-Disposition"); !strings.HasPrefix(cd, "attachment") {
+		t.Errorf("expected attachment Content-Disposition, got %q", cd)
+	}
+
+	// 2b. Inline preview (GET /api/v1/documents/:id/download?mode=preview)
+	pvReq := httptest.NewRequest("GET", fmt.Sprintf("/api/v1/documents/%d/download?mode=preview", docID), nil)
+	pvReq.Header.Set("Authorization", "Bearer "+mhsToken)
+	wPv := httptest.NewRecorder()
+	engine.ServeHTTP(wPv, pvReq)
+	if wPv.Code != http.StatusOK {
+		t.Fatalf("expected 200 on preview, got %d: %s", wPv.Code, wPv.Body.String())
+	}
+	if cd := wPv.Header().Get("Content-Disposition"); !strings.HasPrefix(cd, "inline") {
+		t.Errorf("expected inline Content-Disposition for preview, got %q", cd)
 	}
 	if nosniff := wDl.Header().Get("X-Content-Type-Options"); nosniff != "nosniff" {
 		t.Errorf("expected X-Content-Type-Options: nosniff, got %q", nosniff)
@@ -220,8 +233,8 @@ func TestDocumentHandler_FullLifecycle(t *testing.T) {
 
 	var verListResp struct {
 		Data []struct {
-			ID         uint `json:"id"`
-			DocumentID uint `json:"document_id"`
+			ID         uint   `json:"id"`
+			DocumentID uint   `json:"document_id"`
 			Status     string `json:"status"`
 		} `json:"data"`
 	}
