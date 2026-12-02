@@ -472,14 +472,49 @@ npm run lint
 npm run build
 ```
  
-### 11.3 Status hasil pemeriksaan yang dicatat
- 
-Dokumentasi sumber menyatakan bahwa perintah pemeriksaan tersebut telah dijalankan dengan hasil **0 error dan 0 warning**.
- 
-Pernyataan ini dipertahankan sebagai catatan dari dokumen sumber dan belum diuji ulang pada saat penyuntingan dokumentasi ini.
- 
+### 11.3 Pengujian unit dan komponen frontend (Vitest + Testing Library)
+
+```bash
+cd frontend
+npm test                # sekali jalan
+npm run test:watch      # mode pantau
+npm run test:coverage   # dengan laporan cakupan
+```
+
+Berkas tes ada di `frontend/tests/unit/` dan mencakup:
+
+| Berkas | Yang diuji |
+|---|---|
+| `UploadModal.test.tsx` | kunci visibilitas publik untuk mahasiswa, filter kategori per peran, validasi ekstensi dan 10 MB, galat field dari server, kolom khusus BAAK |
+| `ImportUsersModal.test.tsx` | validasi .csv dan ukuran, ringkasan impor, tabel baris dilewati, galat server, template cadangan |
+| `useDebounce.test.tsx` | jeda 300 ms dan pencarian yang hanya memanggil API sekali |
+| `api.test.ts` | prefix URL, token Bearer, refresh token saat 401, penggabungan refresh bersamaan, pemetaan galat |
+| `permissions.test.ts` | aturan akses menu untuk enam peran |
+| `format.test.ts`, `ui.test.tsx` | utilitas format dan komponen Modal, Pagination, StatusBadge |
+
+### 11.4 Pengujian end-to-end (Playwright)
+
+E2E menjalankan frontend melawan backend Go dan MySQL sungguhan: login, sesi setelah reload,
+RBAC halaman, alur **unggah mahasiswa → verifikasi BAAK → Explorer Publik**, penolakan dengan alasan,
+serta tampilan ponsel. Langkah menjalankannya ada di [`frontend/tests/e2e/README.md`](frontend/tests/e2e/README.md).
+
+```bash
+cd frontend
+npm run test:e2e
+```
+
+### 11.5 Continuous Integration (GitHub Actions)
+
+Workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) berjalan pada setiap push dan pull request:
+
+| Job | Langkah |
+|---|---|
+| Backend | `go vet`, `go test` dengan cakupan, `go build` |
+| Frontend | `npm run lint`, `npm run typecheck`, Vitest dengan cakupan, `npm run build` |
+| E2E | MySQL 8 (service container), migrasi, API Go, build Next.js, Playwright; laporan HTML diunggah sebagai artefak |
+
 ---
- 
+
 ## 12. Catatan Konsistensi yang Perlu Diverifikasi
  
 Beberapa informasi pada dokumen sumber perlu diperiksa terhadap repositori, file konfigurasi, SRS, dan implementasi aktual. Catatan ini sengaja dipisahkan agar ketidaksesuaian tidak diperbaiki dengan asumsi.
