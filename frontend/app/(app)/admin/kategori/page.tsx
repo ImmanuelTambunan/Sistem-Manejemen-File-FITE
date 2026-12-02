@@ -15,6 +15,7 @@ interface Category {
   name: string;
   allowed_roles: string[];
   is_operational: boolean;
+  allows_custom?: boolean;
 }
 
 const ALL_ROLES = [
@@ -36,6 +37,7 @@ export default function CategoryManagementPage() {
   const [name, setName] = useState("");
   const [allowedRoles, setAllowedRoles] = useState<string[]>([]);
   const [isOperational, setIsOperational] = useState(false);
+  const [allowsCustom, setAllowsCustom] = useState(false);
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -64,6 +66,7 @@ export default function CategoryManagementPage() {
     setName("");
     setAllowedRoles(["mahasiswa", "dosen", "kaprodi", "baak", "dekan", "super_admin"]);
     setIsOperational(false);
+    setAllowsCustom(false);
     setFormError(null);
     setModalOpen(true);
   };
@@ -73,6 +76,7 @@ export default function CategoryManagementPage() {
     setName(c.name);
     setAllowedRoles(c.allowed_roles || []);
     setIsOperational(c.is_operational || false);
+    setAllowsCustom(c.allows_custom || false);
     setFormError(null);
     setModalOpen(true);
   };
@@ -101,6 +105,7 @@ export default function CategoryManagementPage() {
         name: name.trim(),
         allowed_roles: allowedRoles,
         is_operational: isOperational,
+        allows_custom: allowsCustom,
       };
 
       if (editingId) {
@@ -169,6 +174,7 @@ export default function CategoryManagementPage() {
                   <p className="flex items-center gap-2 text-sm font-medium text-slate-900">
                     {c.name}
                     {c.is_operational && <span className="badge bg-amber-50 text-amber-700">Operasional BAAK</span>}
+                    {c.allows_custom && <span className="badge bg-accent-50 text-accent-700">Jenis diketik sendiri</span>}
                   </p>
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     {(c.allowed_roles || []).map((r) => (
@@ -240,6 +246,13 @@ export default function CategoryManagementPage() {
             <span>
               <span className="font-medium text-slate-900">Kategori operasional</span>
               <span className="block text-xs text-slate-500">BAAK dapat menghapus berkas pada kategori ini.</span>
+            </span>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+            <input type="checkbox" className="mt-0.5 accent-accent-600" checked={allowsCustom} onChange={(e) => setAllowsCustom(e.target.checked)} />
+            <span>
+              <span className="font-medium text-slate-900">Jenis berkas diketik sendiri</span>
+              <span className="block text-xs text-slate-500">Seperti kategori Lainnya: pengunggah wajib menuliskan jenis berkasnya.</span>
             </span>
           </label>
         </form>
