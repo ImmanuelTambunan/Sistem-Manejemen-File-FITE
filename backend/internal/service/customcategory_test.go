@@ -76,12 +76,25 @@ func TestDocumentService_CustomCategory(t *testing.T) {
 		t.Fatal("expected error when custom category empty")
 	}
 
-	doc, err := docSvc.Create(ctx, service.CreateInput{Actor: mhs, Title: "Piagam", CategoryID: other.ID, CustomCategory: strp(" Sertifikat  Lomba "), Upload: upload("piagam.pdf")})
+	doc, err := docSvc.Create(ctx, service.CreateInput{Actor: mhs, Title: "Piagam", CategoryID: other.ID, CustomCategory: strp(" Sertifikat  Lomba "), Public: false, Upload: upload("piagam.pdf")})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 	if doc.CustomCategory == nil || *doc.CustomCategory != "Sertifikat Lomba" {
 		t.Fatalf("custom category not stored: %v", doc.CustomCategory)
+	}
+	// Mahasiswa di kategori Lainnya tetap wajib publik dan menunggu verifikasi BAAK,
+	// walaupun meminta privat.
+	if doc.Visibility != "public" || doc.VerificationStatus == nil || *doc.VerificationStatus != "pending" {
+		t.Fatalf("mahasiswa upload in Lainnya must be public+pending, got %s %v", doc.Visibility, doc.VerificationStatus)
+	}
+	var pending int64
+	db.Model(&domain.Verification{}).Where("document_id = ? AND status = ?", doc.ID, "pending").Count(&pending)
+	if pending != 1 {
+		t.Fatalf("expected verification queue entry, got %d", pending)
+	}
+	if _, err := docSvc.ChangeVisibility(ctx, mhs, doc.ID, "private"); err == nil {
+		t.Fatal("mahasiswa must not switch Lainnya document to private")
 	}
 
 	// Pencarian menjangkau jenis berkas kustom.
