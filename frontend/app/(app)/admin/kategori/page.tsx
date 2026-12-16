@@ -12,6 +12,7 @@ import {
   Layers,
 } from "lucide-react";
 import { api } from "@/lib/api";
+import { useToast } from "@/lib/toast";
 
 interface Category {
   id: number;
@@ -30,6 +31,7 @@ const ALL_ROLES = [
 ];
 
 export default function CategoryManagementPage() {
+  const toast = useToast();
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -129,7 +131,7 @@ export default function CategoryManagementPage() {
       setDeleteTarget(null);
       fetchCategories();
     } catch (err: any) {
-      alert("Gagal menghapus kategori: " + (err.message || "Kategori masih digunakan berkas."));
+      toast.error("Gagal menghapus kategori", err.message || "Kategori masih digunakan berkas.");
     } finally {
       setDeleting(false);
     }
@@ -140,14 +142,14 @@ export default function CategoryManagementPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Manajemen Kategori Berkas</h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Konfigurasi 16 jenis berkas arsip dan batasan hak peran yang diizinkan mengunggah
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Manajemen Kategori Berkas</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {categories.length > 0 ? `${categories.length} kategori berkas` : "Kategori berkas"} beserta peran yang diizinkan mengunggah.
           </p>
         </div>
         <button
           onClick={openCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm shadow-indigo-200 transition-colors"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-semibold text-xs shadow-sm transition-colors"
         >
           <FolderPlus className="w-4 h-4" />
           <span>Tambah Kategori</span>
@@ -158,13 +160,13 @@ export default function CategoryManagementPage() {
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         {loading ? (
           <div className="p-16 text-center">
-            <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+            <div className="w-10 h-10 border-4 border-primary-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
             <p className="text-sm font-medium text-slate-500">Memuat kategori...</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
                   <th className="px-6 py-3.5">Nama Kategori</th>
                   <th className="px-6 py-3.5">Tipe Kategori</th>
@@ -177,7 +179,7 @@ export default function CategoryManagementPage() {
                   <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-xs">
+                        <div className="w-8 h-8 rounded-lg bg-primary-50 text-primary-600 flex items-center justify-center font-bold text-xs">
                           <Tag className="w-4 h-4" />
                         </div>
                         <div>
@@ -213,7 +215,7 @@ export default function CategoryManagementPage() {
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           onClick={() => openEditModal(c)}
-                          className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                          className="p-1.5 text-slate-500 hover:text-primary-600 hover:bg-primary-50 rounded-lg transition-colors"
                           title="Ubah Kategori"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -237,12 +239,12 @@ export default function CategoryManagementPage() {
 
       {/* Modal Add/Edit */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 !mt-0 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-6 animate-in fade-in zoom-in-95 duration-150">
             <h3 className="text-lg font-bold text-slate-900">
               {editingId ? "Ubah Kategori Berkas" : "Tambah Kategori Berkas"}
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="mt-1 text-sm text-slate-500">
               Tentukan nama kategori dan peran yang berwenang mengunggah berkas ini.
             </p>
 
@@ -255,7 +257,7 @@ export default function CategoryManagementPage() {
 
             <form onSubmit={handleSubmit} className="mt-4 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
+                <label className="form-label">
                   Nama Kategori <span className="text-red-500">*</span>
                 </label>
                 <input
@@ -263,13 +265,13 @@ export default function CategoryManagementPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Contoh: Silabus dan RPS"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-200"
+                  className="form-control"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-2">
+                <label className="form-label">
                   Peran Yang Diizinkan Mengunggah <span className="text-red-500">*</span>
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -282,7 +284,7 @@ export default function CategoryManagementPage() {
                         type="checkbox"
                         checked={allowedRoles.includes(role.key)}
                         onChange={() => toggleRole(role.key)}
-                        className="rounded text-indigo-600 focus:ring-indigo-500"
+                        className="rounded text-primary-600 focus:ring-primary-500"
                       />
                       <span>{role.label}</span>
                     </label>
@@ -296,7 +298,7 @@ export default function CategoryManagementPage() {
                     type="checkbox"
                     checked={isOperational}
                     onChange={(e) => setIsOperational(e.target.checked)}
-                    className="rounded text-indigo-600 focus:ring-indigo-500"
+                    className="rounded text-primary-600 focus:ring-primary-500"
                   />
                   <span>Kategori Berkas Operasional BAAK</span>
                 </label>
@@ -314,7 +316,7 @@ export default function CategoryManagementPage() {
                 <button
                   type="submit"
                   disabled={formLoading}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-2"
+                  className="px-4 py-2 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-xs font-semibold flex items-center gap-2"
                 >
                   {formLoading ? "Menyimpan..." : "Simpan Kategori"}
                 </button>
@@ -326,8 +328,8 @@ export default function CategoryManagementPage() {
 
       {/* Delete Confirmation Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 !mt-0 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 animate-in fade-in zoom-in-95 duration-150">
             <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mb-4">
               <AlertCircle className="w-6 h-6" />
             </div>

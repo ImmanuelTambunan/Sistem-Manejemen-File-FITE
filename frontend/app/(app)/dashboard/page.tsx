@@ -5,20 +5,35 @@ import Link from "next/link";
 import {
   FileText,
   Clock,
-  CheckCircle,
+  CheckCircle2,
   XCircle,
   HardDrive,
   Users,
   TrendingUp,
   Upload,
   ArrowRight,
-  ShieldAlert,
   BarChart3,
-  Calendar,
+  FolderOpen,
+  ShieldCheck,
+  GraduationCap,
+  Award,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { api } from "@/lib/api";
 import UploadModal from "@/components/UploadModal";
+import {
+  Button,
+  Card,
+  CardHeader,
+  DocumentStateBadges,
+  EmptyState,
+  FileTypeIcon,
+  SkeletonRows,
+  StatCard,
+  buttonClass,
+  formatDate,
+  formatSizeKB,
+} from "@/components/ui";
 
 interface SummaryData {
   role: string;
@@ -31,6 +46,7 @@ interface RecentDocument {
   title: string;
   file_name?: string;
   original_name?: string;
+  extension?: string;
   file_size_bytes?: number;
   size_kb?: number;
   mime_type: string;
@@ -39,6 +55,62 @@ interface RecentDocument {
   created_at: string;
   category?: { name: string; code: string };
   prodi?: { name: string; code: string };
+}
+
+type CardDef = React.ComponentProps<typeof StatCard>;
+
+function getRoleCards(role: string | undefined, c: Record<string, number>, prodiName?: string): CardDef[] {
+  const n = (k: string) => (c[k] ?? 0).toLocaleString("id-ID");
+  switch (role) {
+    case "super_admin":
+      return [
+        { label: "Total Berkas", value: n("total_documents"), hint: "Seluruh berkas terdaftar", icon: <FileText className="h-[18px] w-[18px]" />, tone: "primary" },
+        { label: "Antrean Verifikasi", value: n("pending_verifications"), hint: "Perlu ditinjau BAAK", icon: <Clock className="h-[18px] w-[18px]" />, tone: "amber" },
+        { label: "Pengguna Aktif", value: n("total_users"), hint: "Akun dosen & mahasiswa", icon: <Users className="h-[18px] w-[18px]" />, tone: "emerald" },
+        { label: "Penyimpanan Terpakai", value: (c.storage_used_mb ?? 0).toLocaleString("id-ID"), unit: "MB", hint: "Google Cloud Storage", icon: <HardDrive className="h-[18px] w-[18px]" />, tone: "sky" },
+      ];
+    case "baak":
+      return [
+        { label: "Perlu Verifikasi", value: n("pending_verifications"), hint: "Menunggu persetujuan", icon: <Clock className="h-[18px] w-[18px]" />, tone: "amber", highlight: (c.pending_verifications ?? 0) > 0 },
+        { label: "Total Berkas Fakultas", value: n("total_documents"), hint: "Semua berkas operasional", icon: <FileText className="h-[18px] w-[18px]" />, tone: "primary" },
+        { label: "Unggahan Hari Ini", value: n("uploads_today"), hint: "Aktivitas 24 jam terakhir", icon: <TrendingUp className="h-[18px] w-[18px]" />, tone: "sky" },
+        { label: "Unggahan Saya", value: n("my_documents"), hint: "Berkas terunggah via BAAK", icon: <CheckCircle2 className="h-[18px] w-[18px]" />, tone: "emerald" },
+      ];
+    case "dekan":
+      return [
+        { label: "Total Berkas Fakultas", value: n("total_faculty_documents"), hint: "Semua prodi FITE", icon: <FileText className="h-[18px] w-[18px]" />, tone: "primary" },
+        { label: "Dokumen Akreditasi", value: n("accreditation_documents"), hint: "Kategori akreditasi FITE", icon: <Award className="h-[18px] w-[18px]" />, tone: "emerald" },
+        { label: "Dokumen Saya", value: n("my_documents"), hint: "SK / arsip dekanat", icon: <FolderOpen className="h-[18px] w-[18px]" />, tone: "sky" },
+      ];
+    case "kaprodi":
+      return [
+        { label: "Berkas Prodi", value: n("prodi_documents"), hint: prodiName || "Program Studi", icon: <FileText className="h-[18px] w-[18px]" />, tone: "primary" },
+        { label: "Berkas Mahasiswa", value: n("prodi_student_documents"), hint: "Skripsi, KP, KRS prodi", icon: <GraduationCap className="h-[18px] w-[18px]" />, tone: "sky" },
+        { label: "Berkas Dosen FITE", value: n("faculty_lecturer_documents"), hint: "RPS, silabus, penelitian", icon: <Users className="h-[18px] w-[18px]" />, tone: "emerald" },
+        { label: "Berkas Saya", value: n("my_documents"), hint: "Dokumen pribadi kaprodi", icon: <FolderOpen className="h-[18px] w-[18px]" />, tone: "slate" },
+      ];
+    case "dosen":
+      return [
+        { label: "Berkas Saya", value: n("my_documents"), hint: "RPS, modul, berkas dosen", icon: <FileText className="h-[18px] w-[18px]" />, tone: "primary" },
+        { label: "Berkas Mahasiswa Prodi", value: n("student_documents"), hint: prodiName || "Program Studi", icon: <GraduationCap className="h-[18px] w-[18px]" />, tone: "sky" },
+        { label: "Menunggu / Ditolak", value: n("pending_or_rejected_documents"), hint: "Perlu tindak lanjut", icon: <Clock className="h-[18px] w-[18px]" />, tone: "amber" },
+      ];
+    default:
+      return [
+        { label: "Total Berkas Saya", value: n("my_documents"), hint: "Dokumen tersimpan", icon: <FileText className="h-[18px] w-[18px]" />, tone: "primary" },
+        { label: "Menunggu Verifikasi", value: n("pending_documents"), hint: "Sedang ditinjau BAAK", icon: <Clock className="h-[18px] w-[18px]" />, tone: "amber" },
+        { label: "Disetujui", value: n("approved_documents"), hint: "Terverifikasi resmi", icon: <CheckCircle2 className="h-[18px] w-[18px]" />, tone: "emerald" },
+        { label: "Ditolak", value: n("rejected_documents"), hint: "Lihat alasan penolakan", icon: <XCircle className="h-[18px] w-[18px]" />, tone: "red" },
+      ];
+  }
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 11) return "Selamat pagi";
+  if (h < 15) return "Selamat siang";
+  if (h < 19) return "Selamat sore";
+  return "Selamat malam";
 }
 
 export default function DashboardPage() {
@@ -69,491 +141,183 @@ export default function DashboardPage() {
     fetchDashboardData();
   }, []);
 
-  const formatSize = (bytes: number) => {
-    if (!bytes) return "0 B";
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-  };
-
-  const getStatusBadge = (status: string) => {
-    switch (status) {
-      case "approved":
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-            <CheckCircle className="w-3 h-3" /> Disetujui
-          </span>
-        );
-      case "pending":
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-            <Clock className="w-3 h-3" /> Menunggu
-          </span>
-        );
-      case "rejected":
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">
-            <XCircle className="w-3 h-3" /> Ditolak
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-800">
-            Draft
-          </span>
-        );
-    }
-  };
-
-  const renderRoleCards = () => {
-    if (!summary || !summary.cards) return null;
-    const cards = summary.cards;
-
-    if (user?.role === "super_admin") {
-      return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Berkas</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.total_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Seluruh berkas terdaftar</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <FileText className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Antrean Verifikasi</p>
-              <h4 className="text-2xl font-bold text-amber-600 mt-1">{cards.pending_verifications ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Perlu ditinjau BAAK</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Pengguna Aktif</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.total_users ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Akun dosen & mahasiswa</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <Users className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Kapasitas Storage</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">
-                {cards.storage_used_mb ?? 0} <span className="text-sm font-medium text-slate-500">MB</span>
-              </h4>
-              <p className="text-xs text-slate-400 mt-1">Cloud Storage GCS</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <HardDrive className="w-6 h-6" />
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (user?.role === "baak") {
-      return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="p-5 rounded-2xl bg-white border border-amber-200 bg-gradient-to-br from-amber-50/50 to-white shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-amber-700">Perlu Verifikasi</p>
-              <h4 className="text-3xl font-extrabold text-amber-800 mt-1">{cards.pending_verifications ?? 0}</h4>
-              <p className="text-xs text-amber-600 mt-1">Menunggu persetujuan</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
-              <Clock className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Berkas Fakultas</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.total_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Semua berkas operasional</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <FileText className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Unggahan Hari Ini</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.uploads_today ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Aktivitas 24 jam terakhir</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <TrendingUp className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Unggahan Saya</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.my_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Berkas terunggah via BAAK</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <CheckCircle className="w-6 h-6" />
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (user?.role === "dekan") {
-      return (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Berkas Fakultas</p>
-              <h4 className="text-3xl font-bold text-slate-900 mt-1">{cards.total_faculty_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Semua prodi FITE</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <FileText className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Dokumen Akreditasi</p>
-              <h4 className="text-3xl font-bold text-indigo-600 mt-1">{cards.accreditation_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Kategori Akreditasi FITE</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <BarChart3 className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Dokumen Saya</p>
-              <h4 className="text-3xl font-bold text-slate-900 mt-1">{cards.my_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">SK / Arsip Dekanat</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <Users className="w-6 h-6" />
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (user?.role === "kaprodi") {
-      return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Berkas Prodi</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.prodi_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">{user.prodi?.name || "Program Studi"}</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <FileText className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Berkas Mahasiswa</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.prodi_student_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Skripsi, KP, KRS prodi</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Users className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Berkas Dosen FITE</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.faculty_lecturer_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">RPS, Silabus, Penelitian</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <BarChart3 className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Berkas Saya</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.my_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Dokumen pribadi kaprodi</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <CheckCircle className="w-6 h-6" />
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    if (user?.role === "dosen") {
-      return (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Berkas Saya</p>
-              <h4 className="text-3xl font-bold text-slate-900 mt-1">{cards.my_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">RPS, Modul, Berkas Dosen</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <FileText className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Berkas Mahasiswa Prodi</p>
-              <h4 className="text-3xl font-bold text-blue-600 mt-1">{cards.student_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">{user.prodi?.name || "Program Studi"}</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <Users className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Status Verifikasi</p>
-              <h4 className="text-3xl font-bold text-amber-600 mt-1">{cards.pending_or_rejected_documents ?? 0}</h4>
-              <p className="text-xs text-slate-400 mt-1">Menunggu / Perlu revisi</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock className="w-6 h-6" />
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    // Default: Mahasiswa
-    return (
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Berkas Saya</p>
-            <h4 className="text-2xl font-bold text-slate-900 mt-1">{cards.my_documents ?? 0}</h4>
-            <p className="text-xs text-slate-400 mt-1">Dokumen tersimpan</p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-            <FileText className="w-6 h-6" />
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Menunggu Verifikasi</p>
-            <h4 className="text-2xl font-bold text-amber-600 mt-1">{cards.pending_documents ?? 0}</h4>
-            <p className="text-xs text-slate-400 mt-1">Sedang ditinjau BAAK</p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <Clock className="w-6 h-6" />
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Disetujui</p>
-            <h4 className="text-2xl font-bold text-emerald-600 mt-1">{cards.approved_documents ?? 0}</h4>
-            <p className="text-xs text-slate-400 mt-1">Terverifikasi resmi</p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-            <CheckCircle className="w-6 h-6" />
-          </div>
-        </div>
-
-        <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Ditolak</p>
-            <h4 className="text-2xl font-bold text-red-600 mt-1">{cards.rejected_documents ?? 0}</h4>
-            <p className="text-xs text-slate-400 mt-1">Lihat alasan penolakan</p>
-          </div>
-          <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
-            <XCircle className="w-6 h-6" />
-          </div>
-        </div>
-      </div>
-    );
-  };
+  const cards = summary?.cards ? getRoleCards(user?.role, summary.cards, user?.prodi?.name) : [];
+  const isVerifier = user?.role === "baak" || user?.role === "super_admin";
+  const prodiTotal = summary?.documents_by_prodi?.reduce((s, p) => s + p.total, 0) || 0;
+  const firstName = user?.name?.split(" ")[0] || "Pengguna";
 
   return (
-    <div className="space-y-7">
-      {/* Welcome Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-indigo-900 via-indigo-800 to-slate-900 p-8 text-white shadow-xl">
-        <div className="relative z-10 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-xs font-medium text-indigo-200 mb-3 border border-white/10">
-            <Calendar className="w-3.5 h-3.5" />
-            <span>Sistem Informasi Arsip Digital FITE</span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Selamat Datang, {user?.name || "Pengguna"}!
-          </h2>
-          <p className="text-sm text-indigo-100 mt-2 leading-relaxed">
-            Anda masuk sebagai <strong className="text-white underline">{user?.role_label || user?.role}</strong>
-            {user?.prodi ? ` di Program Studi ${user.prodi.name}` : " Fakultas Informatika & Teknik Elektro"}.
-            Kelola dan arsipkan dokumen akademik dengan aman sesuai siklus retensi 8 tahun.
-          </p>
+    <div className="space-y-6">
+      {/* Sambutan */}
+      <section className="relative overflow-hidden rounded-2xl bg-primary-950 px-6 py-7 text-white sm:px-8 sm:py-8">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-[0.07]"
+          style={{
+            backgroundImage:
+              "linear-gradient(to right, #fff 1px, transparent 1px), linear-gradient(to bottom, #fff 1px, transparent 1px)",
+            backgroundSize: "28px 28px",
+          }}
+        />
+        <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-primary-500/30 blur-3xl" />
 
-          <div className="flex flex-wrap items-center gap-3 mt-6">
+        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <p className="text-sm font-medium text-primary-200">
+              {greeting()}, {firstName}
+            </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight sm:text-[28px]">Arsip Digital FITE</h1>
+            <p className="mt-2 text-sm leading-relaxed text-primary-100/80">
+              Masuk sebagai <span className="font-semibold text-white">{user?.role_label || user?.role}</span>
+              {user?.prodi ? ` · Prodi ${user.prodi.name}` : " · Fakultas Informatika & Teknik Elektro"}. Berkas
+              disimpan aman dengan siklus retensi 8 tahun.
+            </p>
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               onClick={() => setUploadOpen(true)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white text-indigo-900 font-semibold text-sm shadow-md hover:bg-indigo-50 transition-colors"
+              className={buttonClass("secondary", "md", "border-transparent bg-white text-primary-900 hover:bg-primary-50")}
             >
-              <Upload className="w-4 h-4 text-indigo-600" />
-              <span>Unggah Berkas</span>
+              <Upload className="h-4 w-4" />
+              Unggah Berkas
             </button>
-            <Link
-              href="/berkas"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-medium text-sm border border-white/20 backdrop-blur-md transition-colors"
-            >
-              <span>Jelajahi Berkas</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-            {(user?.role === "baak" || user?.role === "super_admin") && (
+            {isVerifier ? (
               <Link
                 href="/verifikasi"
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm shadow-md transition-colors"
+                className={buttonClass("ghost", "md", "bg-white/10 text-white ring-1 ring-inset ring-white/15 hover:bg-white/15 hover:text-white")}
               >
-                <Clock className="w-4 h-4" />
-                <span>Panel Verifikasi</span>
+                <ShieldCheck className="h-4 w-4" />
+                Panel Verifikasi
+                {(summary?.cards?.pending_verifications ?? 0) > 0 && (
+                  <span className="rounded-full bg-amber-400 px-1.5 py-px text-[10px] font-bold text-amber-950">
+                    {summary?.cards?.pending_verifications}
+                  </span>
+                )}
+              </Link>
+            ) : (
+              <Link
+                href="/berkas"
+                className={buttonClass("ghost", "md", "bg-white/10 text-white ring-1 ring-inset ring-white/15 hover:bg-white/15 hover:text-white")}
+              >
+                Jelajahi Berkas
+                <ArrowRight className="h-4 w-4" />
               </Link>
             )}
           </div>
         </div>
+      </section>
 
-        {/* Decorative background shapes */}
-        <div className="absolute -right-10 -bottom-10 w-64 h-64 rounded-full bg-indigo-500/10 blur-3xl pointer-events-none" />
-        <div className="absolute right-32 top-0 w-48 h-48 rounded-full bg-blue-500/10 blur-2xl pointer-events-none" />
-      </div>
-
-      {/* KPI Cards */}
-      {renderRoleCards()}
-
-      {/* Distribution by Prodi (if Super Admin, Dekan, BAAK) */}
-      {summary?.documents_by_prodi && summary.documents_by_prodi.length > 0 && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="text-base font-bold text-slate-800">Distribusi Berkas per Program Studi</h3>
-              <p className="text-xs text-slate-500">Sebaran total dokumen pada 3 program studi FITE</p>
-            </div>
-            <BarChart3 className="w-5 h-5 text-slate-400" />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {summary.documents_by_prodi.map((p) => (
-              <div key={p.prodi} className="p-4 rounded-xl bg-slate-50 border border-slate-200/60">
-                <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">{p.prodi}</p>
-                <div className="flex items-baseline justify-between mt-2">
-                  <span className="text-2xl font-bold text-indigo-700">{p.total}</span>
-                  <span className="text-xs text-slate-400">dokumen</span>
-                </div>
+      {/* KPI */}
+      {loading && !summary ? (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-[118px] animate-pulse rounded-2xl bg-white shadow-card" />
+          ))}
+        </div>
+      ) : (
+        cards.length > 0 && (
+          <div className={`grid grid-cols-2 gap-3 sm:gap-4 ${cards.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-4"}`}>
+            {cards.map((c, i) => (
+              <div key={c.label} className={cards.length === 3 && i === 2 ? "col-span-2 lg:col-span-1" : ""}>
+                <StatCard {...c} />
               </div>
             ))}
           </div>
-        </div>
+        )
       )}
 
-      {/* Recent Uploads Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-          <div>
-            <h3 className="text-base font-bold text-slate-800">Unggahan Terakhir</h3>
-            <p className="text-xs text-slate-500">Berkas terbaru yang dapat Anda akses</p>
-          </div>
-          <Link
-            href="/berkas"
-            className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1"
-          >
-            <span>Semua Berkas</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
+      <div className={`grid gap-6 ${summary?.documents_by_prodi?.length ? "xl:grid-cols-3" : ""}`}>
+        {/* Unggahan terakhir */}
+        <Card className={`overflow-hidden ${summary?.documents_by_prodi?.length ? "xl:col-span-2" : ""}`}>
+          <CardHeader
+            title="Unggahan Terakhir"
+            description="Berkas terbaru yang dapat Anda akses"
+            action={
+              <Link href="/berkas" className="inline-flex items-center gap-1 text-xs font-semibold text-primary-700 hover:text-primary-800">
+                Semua berkas
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            }
+          />
 
-        {recentDocs.length === 0 ? (
-          <div className="p-12 text-center">
-            <FileText className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-            <p className="text-sm font-medium text-slate-600">Belum ada berkas terunggah.</p>
-            <p className="text-xs text-slate-400 mt-1">Unggah dokumen pertama Anda melalui tombol di atas.</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                <tr>
-                  <th className="px-6 py-3.5">Judul Berkas</th>
-                  <th className="px-6 py-3.5">Kategori</th>
-                  <th className="px-6 py-3.5">Ukuran</th>
-                  <th className="px-6 py-3.5">Visibilitas</th>
-                  <th className="px-6 py-3.5">Status</th>
-                  <th className="px-6 py-3.5 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
-                {recentDocs.map((doc) => (
-                  <tr key={doc.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
-                          <FileText className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <Link
-                            href={`/berkas/${doc.id}`}
-                            className="font-semibold text-slate-900 hover:text-indigo-600 line-clamp-1 transition-colors"
-                          >
-                            {doc.title}
-                          </Link>
-                          <span className="text-xs text-slate-400 font-mono">{doc.file_name || doc.original_name}</span>
-                        </div>
+          {loading && recentDocs.length === 0 ? (
+            <SkeletonRows rows={4} />
+          ) : recentDocs.length === 0 ? (
+            <EmptyState
+              icon={<FolderOpen className="h-6 w-6" />}
+              title="Belum ada berkas"
+              description="Unggah dokumen pertama Anda untuk mulai mengarsipkan."
+              action={
+                <Button size="sm" onClick={() => setUploadOpen(true)}>
+                  <Upload className="h-3.5 w-3.5" /> Unggah Berkas
+                </Button>
+              }
+            />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {recentDocs.map((doc) => {
+                const name = doc.file_name || doc.original_name || "";
+                const ext = doc.extension || name.split(".").pop();
+                const sizeKb = doc.size_kb || (doc.file_size_bytes ? Math.round(doc.file_size_bytes / 1024) : 0);
+                return (
+                  <li key={doc.id}>
+                    <Link
+                      href={`/berkas/${doc.id}`}
+                      className="group flex items-center gap-3.5 px-5 py-3.5 transition-colors hover:bg-slate-50/80 sm:px-6"
+                    >
+                      <FileTypeIcon ext={ext} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-primary-700">
+                          {doc.title}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">
+                          {doc.category?.name || "Umum"}
+                          <span className="mx-1.5 text-slate-300">•</span>
+                          {formatSizeKB(sizeKb)}
+                          <span className="mx-1.5 text-slate-300">•</span>
+                          {formatDate(doc.created_at)}
+                        </p>
                       </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="inline-block px-2.5 py-1 rounded-md text-xs font-medium bg-slate-100 text-slate-700">
-                        {doc.category?.name || "Umum"}
+                      <div className="hidden shrink-0 sm:block">
+                        <DocumentStateBadges visibility={doc.visibility} status={doc.verification_status} />
+                      </div>
+                      <ArrowRight className="h-4 w-4 shrink-0 text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-primary-500" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+
+        {/* Distribusi per prodi */}
+        {summary?.documents_by_prodi && summary.documents_by_prodi.length > 0 && (
+          <Card className="h-fit">
+            <CardHeader
+              title="Sebaran per Prodi"
+              description={`${prodiTotal.toLocaleString("id-ID")} berkas di ${summary.documents_by_prodi.length} program studi`}
+              icon={<BarChart3 className="h-4 w-4" />}
+            />
+            <div className="space-y-5 px-5 py-5 sm:px-6">
+              {summary.documents_by_prodi.map((p) => {
+                const pct = prodiTotal ? Math.round((p.total / prodiTotal) * 100) : 0;
+                return (
+                  <div key={p.prodi}>
+                    <div className="mb-2 flex items-baseline justify-between gap-3">
+                      <span className="truncate text-sm font-medium text-slate-700">{p.prodi}</span>
+                      <span className="shrink-0 text-sm tabular-nums">
+                        <strong className="font-bold text-slate-900">{p.total.toLocaleString("id-ID")}</strong>
+                        <span className="ml-1.5 text-xs text-slate-400">{pct}%</span>
                       </span>
-                    </td>
-                    <td className="px-6 py-4 text-xs font-medium text-slate-500">
-                      {formatSize(doc.file_size_bytes || (doc.size_kb ? doc.size_kb * 1024 : 0))}
-                    </td>
-                    <td className="px-6 py-4">
-                      <span
-                        className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          doc.visibility === "public"
-                            ? "bg-blue-100 text-blue-800"
-                            : "bg-slate-100 text-slate-700"
-                        }`}
-                      >
-                        {doc.visibility === "public" ? "Publik" : "Internal"}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">{getStatusBadge(doc.verification_status)}</td>
-                    <td className="px-6 py-4 text-right">
-                      <Link
-                        href={`/berkas/${doc.id}`}
-                        className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 transition-colors"
-                      >
-                        Lihat Detail
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+                      <div className="h-full rounded-full bg-primary-500 transition-all" style={{ width: `${pct}%` }} />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Card>
         )}
       </div>
 

@@ -5,19 +5,31 @@ import Link from "next/link";
 import {
   HardDrive,
   Clock,
-  ShieldAlert,
-  Search,
-  Filter,
-  FileText,
-  User,
-  ChevronLeft,
-  ChevronRight,
   Database,
   Trash2,
   UploadCloud,
-  Download,
   AlertTriangle,
+  Pencil,
+  Eye,
+  CheckCircle2,
+  XCircle,
+  RefreshCw,
+  Bot,
 } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  EmptyState,
+  PageHeader,
+  Pagination,
+  SkeletonRows,
+  StatCard,
+  cn,
+  formatDate,
+  formatSizeKB,
+} from "@/components/ui";
 import { api } from "@/lib/api";
 
 interface StorageMetrics {
@@ -42,6 +54,37 @@ interface Meta {
   total: number;
   total_pages: number;
 }
+
+const ACTIONS: Record<string, { label: string; tone: "primary" | "amber" | "emerald" | "red" | "slate" | "sky"; icon: React.ReactNode }> = {
+  upload: { label: "Unggah", tone: "emerald", icon: <UploadCloud className="h-3 w-3" /> },
+  update: { label: "Ubah data", tone: "primary", icon: <Pencil className="h-3 w-3" /> },
+  visibility_change: { label: "Ubah visibilitas", tone: "sky", icon: <Eye className="h-3 w-3" /> },
+  verify_approved: { label: "Disetujui", tone: "emerald", icon: <CheckCircle2 className="h-3 w-3" /> },
+  verify_rejected: { label: "Ditolak", tone: "red", icon: <XCircle className="h-3 w-3" /> },
+  soft_delete: { label: "Hapus (tenggang)", tone: "amber", icon: <Trash2 className="h-3 w-3" /> },
+  hard_delete: { label: "Hapus permanen", tone: "red", icon: <Trash2 className="h-3 w-3" /> },
+  deleted_hard_delete: { label: "Dibersihkan", tone: "red", icon: <Trash2 className="h-3 w-3" /> },
+  expired_soft_delete: { label: "Retensi habis", tone: "amber", icon: <Clock className="h-3 w-3" /> },
+  expired_hard_delete: { label: "Retensi dibersihkan", tone: "red", icon: <Clock className="h-3 w-3" /> },
+};
+
+const META_LABEL: Record<string, string> = {
+  title: "Judul",
+  size_kb: "Ukuran",
+  visibility: "Visibilitas",
+  to: "Menjadi",
+  fields: "Kolom",
+  reason: "Alasan",
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  super_admin: "Super Admin",
+  dekan: "Dekan",
+  baak: "BAAK",
+  kaprodi: "Kaprodi",
+  dosen: "Dosen",
+  mahasiswa: "Mahasiswa",
+};
 
 export default function StorageAuditLogPage() {
   const [metrics, setMetrics] = useState<StorageMetrics | null>(null);
@@ -89,130 +132,109 @@ export default function StorageAuditLogPage() {
   }, [fetchStorageData]);
 
   const getActionBadge = (act: string) => {
-    switch (act.toLowerCase()) {
-      case "upload":
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-            <UploadCloud className="w-3 h-3" /> UPLOAD
-          </span>
-        );
-      case "download":
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-            <Download className="w-3 h-3" /> DOWNLOAD
-          </span>
-        );
-      case "soft_delete":
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-            <Trash2 className="w-3 h-3" /> SOFT DELETE
-          </span>
-        );
-      case "hard_delete":
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">
-            <Trash2 className="w-3 h-3" /> HARD DELETE
-          </span>
-        );
-      case "retention_expired":
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100 text-purple-800">
-            <Clock className="w-3 h-3" /> RETENTION EXPIRED
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-800 uppercase">
-            {act}
-          </span>
-        );
-    }
+    const a = ACTIONS[act.toLowerCase()];
+    if (!a) return <Badge tone="slate">{act}</Badge>;
+    return (
+      <Badge tone={a.tone} icon={a.icon}>
+        {a.label}
+      </Badge>
+    );
+  };
+
+  const formatMeta = (m?: Record<string, any>) => {
+    if (!m || Object.keys(m).length === 0) return null;
+    return Object.entries(m).map(([k, v]) => {
+      let val: string;
+      if (k === "size_kb" && typeof v === "number") val = formatSizeKB(v);
+      else if (k === "to" || k === "visibility") val = v === "public" ? "Publik" : v === "private" ? "Privat" : String(v);
+      else if (Array.isArray(v)) val = v.join(", ");
+      else val = typeof v === "object" ? JSON.stringify(v) : String(v);
+      return { k: META_LABEL[k] || k, val };
+    });
   };
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Audit Trail & Log Penyimpanan</h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Pantau konsumsi penyimpanan cloud GCS, siklus retensi 8 tahun, dan jejak aktivitas berkas
-        </p>
-      </div>
+      <PageHeader
+        title="Log Penyimpanan"
+        description="Pantau penggunaan Cloud Storage, siklus retensi 8 tahun, dan jejak aktivitas berkas."
+        actions={
+          <Button variant="secondary" size="icon" onClick={() => fetchStorageData()} title="Muat ulang" aria-label="Muat ulang">
+            <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
+          </Button>
+        }
+      />
 
-      {/* Storage KPI Cards */}
-      {metrics && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Dokumen Aktif</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{metrics.total_documents}</h4>
-              <p className="text-xs text-slate-400 mt-1">Tersimpan di sistem</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <Database className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Kapasitas Terpakai</p>
-              <h4 className="text-2xl font-bold text-indigo-600 mt-1">
-                {metrics.total_size_mb} <span className="text-sm font-medium text-slate-400">MB</span>
-              </h4>
-              <p className="text-xs text-slate-400 mt-1">Cloud Storage (GCS)</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
-              <HardDrive className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Masa Tenggang (90 Hari)</p>
-              <h4 className="text-2xl font-bold text-amber-600 mt-1">{metrics.soft_deleted_in_grace_period}</h4>
-              <p className="text-xs text-slate-400 mt-1">Menunggu pembersihan permanen</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <Clock className="w-6 h-6" />
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-white border border-slate-200/80 shadow-sm flex items-center justify-between">
-            <div>
-              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Retensi 8 Tahun Dekat</p>
-              <h4 className="text-2xl font-bold text-slate-900 mt-1">{metrics.expiring_within_90_days}</h4>
-              <p className="text-xs text-slate-400 mt-1">Kadaluarsa dalam &le; 90 hari</p>
-            </div>
-            <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-          </div>
+      {metrics ? (
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+          <StatCard label="Dokumen Aktif" value={metrics.total_documents.toLocaleString("id-ID")} hint="Tersimpan di sistem" icon={<Database className="h-[18px] w-[18px]" />} tone="primary" />
+          <StatCard label="Kapasitas Terpakai" value={metrics.total_size_mb.toLocaleString("id-ID")} unit="MB" hint="Google Cloud Storage" icon={<HardDrive className="h-[18px] w-[18px]" />} tone="sky" />
+          <StatCard label="Masa Tenggang" value={metrics.soft_deleted_in_grace_period.toLocaleString("id-ID")} hint="Menunggu hapus permanen (90 hari)" icon={<Clock className="h-[18px] w-[18px]" />} tone="amber" />
+          <StatCard label="Retensi Segera Habis" value={metrics.expiring_within_90_days.toLocaleString("id-ID")} hint="Kedaluwarsa ≤ 90 hari" icon={<AlertTriangle className="h-[18px] w-[18px]" />} tone="red" />
         </div>
+      ) : (
+        loading && (
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="h-[118px] animate-pulse rounded-2xl bg-white shadow-card" />
+            ))}
+          </div>
+        )
       )}
 
-      {/* Filter Toolbar */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex flex-col sm:flex-row gap-3">
-        <div className="w-full sm:w-64">
+      <Card className="overflow-hidden">
+        <CardHeader
+          title="Jejak Aktivitas"
+          description="Setiap unggahan, perubahan, verifikasi, dan penghapusan berkas tercatat di sini"
+          action={
+            <div className="hidden items-center gap-2 sm:flex">
+              <select
+                value={action}
+                onChange={(e) => {
+                  setAction(e.target.value);
+                  setPage(1);
+                }}
+                className="form-control w-52 py-2"
+                aria-label="Jenis aksi"
+              >
+                <option value="">Semua aksi</option>
+                {Object.entries(ACTIONS).map(([key, a]) => (
+                  <option key={key} value={key}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                value={documentId}
+                onChange={(e) => {
+                  setDocumentId(e.target.value);
+                  setPage(1);
+                }}
+                placeholder="ID dokumen"
+                className="form-control w-32 py-2"
+              />
+            </div>
+          }
+        />
+        {/* Filter versi ponsel */}
+        <div className="grid grid-cols-2 gap-2 border-b border-slate-100 p-4 sm:hidden">
           <select
             value={action}
             onChange={(e) => {
               setAction(e.target.value);
               setPage(1);
             }}
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            className="form-control py-2"
+            aria-label="Jenis aksi"
           >
-            <option value="">Semua Aksi</option>
-            <option value="upload">UPLOAD</option>
-            <option value="download">DOWNLOAD</option>
-            <option value="update_metadata">UPDATE METADATA</option>
-            <option value="soft_delete">SOFT DELETE</option>
-            <option value="hard_delete">HARD DELETE</option>
-            <option value="retention_expired">RETENTION EXPIRED</option>
-            <option value="restore">RESTORE</option>
+            <option value="">Semua aksi</option>
+            {Object.entries(ACTIONS).map(([key, a]) => (
+              <option key={key} value={key}>
+                {a.label}
+              </option>
+            ))}
           </select>
-        </div>
-
-        <div className="w-full sm:w-48">
           <input
             type="number"
             value={documentId}
@@ -220,109 +242,100 @@ export default function StorageAuditLogPage() {
               setDocumentId(e.target.value);
               setPage(1);
             }}
-            placeholder="Cari ID Dokumen..."
-            className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            placeholder="ID dokumen"
+            className="form-control py-2"
           />
         </div>
-      </div>
 
-      {/* Logs Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="p-16 text-center">
-            <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm font-medium text-slate-500">Memuat log penyimpanan...</p>
-          </div>
+        {loading && logs.length === 0 ? (
+          <SkeletonRows rows={6} />
         ) : logs.length === 0 ? (
-          <div className="p-16 text-center">
-            <Database className="w-14 h-14 text-slate-300 mx-auto mb-3" />
-            <h4 className="text-base font-semibold text-slate-700">Belum ada catatan log</h4>
-          </div>
+          <EmptyState
+            icon={<Database className="h-6 w-6" />}
+            title="Belum ada catatan log"
+            description={action || documentId ? "Tidak ada log yang cocok dengan filter." : undefined}
+          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+          <div className={cn("overflow-x-auto transition-opacity", loading && "opacity-60")}>
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-6 py-3.5">Waktu</th>
-                  <th className="px-6 py-3.5">Aksi</th>
-                  <th className="px-6 py-3.5">Dokumen Terkait</th>
-                  <th className="px-6 py-3.5">Aktor (Pengguna)</th>
-                  <th className="px-6 py-3.5">Metadata Tambahan</th>
+                  <th className="px-6 py-3">Waktu</th>
+                  <th className="px-4 py-3">Aksi</th>
+                  <th className="px-4 py-3">Dokumen</th>
+                  <th className="px-4 py-3">Pelaku</th>
+                  <th className="px-4 py-3">Keterangan</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-700">
-                {logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-6 py-4 text-xs font-mono text-slate-500 whitespace-nowrap">
-                      {new Date(log.created_at).toLocaleString("id-ID", {
-                        dateStyle: "short",
-                        timeStyle: "medium",
-                      })}
-                    </td>
-                    <td className="px-6 py-4">{getActionBadge(log.action)}</td>
-                    <td className="px-6 py-4">
-                      {log.document_id ? (
-                        <Link
-                          href={`/berkas/${log.document_id}`}
-                          className="font-mono text-xs font-semibold text-indigo-600 hover:underline"
-                        >
-                          Dokumen #{log.document_id}
-                        </Link>
-                      ) : (
-                        <span className="text-xs text-slate-400">-</span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4">
-                      {log.user ? (
-                        <div>
-                          <p className="text-xs font-semibold text-slate-800">{log.user.name}</p>
-                          <p className="text-[11px] text-slate-400 uppercase">{log.user.role}</p>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-slate-400 italic">Sistem Worker</span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4">
-                      {log.meta && Object.keys(log.meta).length > 0 ? (
-                        <pre className="text-[11px] bg-slate-50 p-2 rounded-lg font-mono text-slate-600 max-w-xs overflow-x-auto">
-                          {JSON.stringify(log.meta)}
-                        </pre>
-                      ) : (
-                        <span className="text-xs text-slate-400">-</span>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                {logs.map((log) => {
+                  const metaRows = formatMeta(log.meta);
+                  return (
+                    <tr key={log.id} className="align-top transition-colors hover:bg-slate-50/60">
+                      <td className="whitespace-nowrap px-6 py-3.5">
+                        <p className="text-[13px] text-slate-700">{formatDate(log.created_at)}</p>
+                        <p className="text-xs tabular-nums text-slate-400">
+                          {new Date(log.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5">{getActionBadge(log.action)}</td>
+                      <td className="px-4 py-3.5">
+                        {log.document_id ? (
+                          <Link
+                            href={`/berkas/${log.document_id}`}
+                            className="font-mono text-xs font-semibold text-primary-700 hover:underline"
+                          >
+                            #{log.document_id}
+                          </Link>
+                        ) : (
+                          <span className="text-xs text-slate-400">-</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        {log.user ? (
+                          <div>
+                            <p className="text-[13px] font-medium text-slate-800">{log.user.name}</p>
+                            <p className="text-xs text-slate-400">{ROLE_LABEL[log.user.role] || log.user.role}</p>
+                          </div>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
+                            <Bot className="h-3.5 w-3.5" /> Sistem (worker)
+                          </span>
+                        )}
+                      </td>
+                      <td className="max-w-xs px-4 py-3.5">
+                        {metaRows ? (
+                          <dl className="space-y-0.5 text-xs">
+                            {metaRows.map(({ k, val }) => (
+                              <div key={k} className="flex gap-1.5">
+                                <dt className="shrink-0 text-slate-400">{k}:</dt>
+                                <dd className="truncate text-slate-700" title={val}>
+                                  {val}
+                                </dd>
+                              </div>
+                            ))}
+                          </dl>
+                        ) : (
+                          <span className="text-xs text-slate-400">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
 
-        {/* Pagination */}
-        {meta.total_pages > 1 && (
-          <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/50 text-xs">
-            <span className="text-slate-500">
-              Halaman {meta.page} dari {meta.total_pages} ({meta.total} log)
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                disabled={meta.page <= 1}
-                onClick={() => setPage((p) => Math.max(p - 1, 1))}
-                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-white disabled:opacity-40"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                disabled={meta.page >= meta.total_pages}
-                onClick={() => setPage((p) => Math.min(p + 1, meta.total_pages))}
-                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-white disabled:opacity-40"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+        <Pagination
+          page={meta.page}
+          totalPages={meta.total_pages}
+          total={meta.total}
+          shown={logs.length}
+          unit="log"
+          onPage={setPage}
+        />
+      </Card>
     </div>
   );
 }

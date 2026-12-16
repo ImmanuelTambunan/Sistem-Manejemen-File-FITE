@@ -3,18 +3,32 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
-  CheckCircle,
+  CheckCircle2,
   XCircle,
   Clock,
-  Filter,
   Check,
   X,
   AlertCircle,
-  ExternalLink,
-  ChevronLeft,
-  ChevronRight,
   ShieldCheck,
+  ArrowRight,
 } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Modal,
+  ModalIcon,
+  PageHeader,
+  Pagination,
+  Segmented,
+  SkeletonRows,
+  StatusBadge,
+  buttonClass,
+  cn,
+  formatDate,
+} from "@/components/ui";
+import { useToast } from "@/lib/toast";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
@@ -37,6 +51,7 @@ interface Meta {
 }
 
 export default function VerificationPage() {
+  const toast = useToast();
   const { user } = useAuth();
   const [items, setItems] = useState<VerificationItem[]>([]);
   const [meta, setMeta] = useState<Meta>({ page: 1, per_page: 15, total: 0, total_pages: 1 });
@@ -92,6 +107,7 @@ export default function VerificationPage() {
       await api.patch(`/api/v1/verifications/${approveTarget.id}`, {
         status: "approved",
       });
+      toast.success("Berkas disetujui", `"${approveTarget.document.title}" kini tampil di Explorer Publik.`);
       setApproveTarget(null);
       fetchVerifications();
     } catch (err: any) {
@@ -116,6 +132,7 @@ export default function VerificationPage() {
         status: "rejected",
         reason: rejectReason.trim(),
       });
+      toast.success("Permohonan ditolak", "Pengunggah akan menerima notifikasi beserta alasannya.");
       setRejectTarget(null);
       setRejectReason("");
       fetchVerifications();
@@ -126,372 +143,292 @@ export default function VerificationPage() {
     }
   };
 
+  const STATUS_TABS: { value: string; label: string; icon?: React.ReactNode }[] = [
+    { value: "pending", label: "Menunggu", icon: <Clock className="h-3.5 w-3.5" /> },
+    { value: "approved", label: "Disetujui", icon: <CheckCircle2 className="h-3.5 w-3.5" /> },
+    { value: "rejected", label: "Ditolak", icon: <XCircle className="h-3.5 w-3.5" /> },
+    { value: "", label: "Semua riwayat" },
+  ];
+
+  const openApprove = (item: VerificationItem) => {
+    setActionError(null);
+    setApproveTarget(item);
+  };
+  const openReject = (item: VerificationItem) => {
+    setActionError(null);
+    setRejectReason("");
+    setRejectTarget(item);
+  };
+
+  const DecisionButtons = ({ item }: { item: VerificationItem }) => (
+    <div className="flex items-center justify-end gap-1.5">
+      <Button size="sm" variant="success" onClick={() => openApprove(item)}>
+        <Check className="h-3.5 w-3.5" />
+        Setujui
+      </Button>
+      <Button
+        size="sm"
+        variant="secondary"
+        className="text-red-600 hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+        onClick={() => openReject(item)}
+      >
+        <X className="h-3.5 w-3.5" />
+        Tolak
+      </Button>
+    </div>
+  );
+
+  const StatusCell = ({ item }: { item: VerificationItem }) => (
+    <div>
+      <StatusBadge status={item.status} />
+      {item.status === "approved" && item.verified_by && (
+        <p className="mt-1 text-xs text-slate-400">oleh {item.verified_by.name}</p>
+      )}
+      {item.status === "rejected" && item.reason && (
+        <p className="mt-1 line-clamp-2 max-w-xs text-xs text-red-600">“{item.reason}”</p>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-amber-50 text-amber-800 text-xs font-semibold mb-1">
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Hak Akses Verifikator (BAAK & Super Admin)</span>
-          </div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Panel Verifikasi Berkas Publik
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Tinjau dan putuskan permintaan publikasi dokumen fakultas dan program studi
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow={
+          <Badge tone="amber" icon={<ShieldCheck className="h-3 w-3" />}>
+            Khusus BAAK &amp; Super Admin
+          </Badge>
+        }
+        title="Verifikasi Berkas"
+        description="Tinjau dan putuskan permohonan publikasi dokumen fakultas dan program studi."
+      />
 
-      {/* Status Tabs & Filters */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        {/* Tabs */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
-          <button
-            onClick={() => {
-              setStatus("pending");
+      <Card className="overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row md:items-center md:justify-between">
+          <Segmented
+            value={status}
+            onChange={(v) => {
+              setStatus(v);
               setPage(1);
             }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 ${
-              status === "pending"
-                ? "bg-amber-500 text-white shadow-sm"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>Menunggu Verifikasi</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setStatus("approved");
-              setPage(1);
-            }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 ${
-              status === "approved"
-                ? "bg-emerald-600 text-white shadow-sm"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            <CheckCircle className="w-3.5 h-3.5" />
-            <span>Disetujui</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setStatus("rejected");
-              setPage(1);
-            }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 ${
-              status === "rejected"
-                ? "bg-red-600 text-white shadow-sm"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            <XCircle className="w-3.5 h-3.5" />
-            <span>Ditolak</span>
-          </button>
-
-          <button
-            onClick={() => {
-              setStatus("");
-              setPage(1);
-            }}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
-              status === ""
-                ? "bg-slate-900 text-white shadow-sm"
-                : "text-slate-600 hover:bg-slate-100"
-            }`}
-          >
-            Semua Riwayat
-          </button>
-        </div>
-
-        {/* Prodi Filter */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-slate-400 uppercase">Prodi:</span>
+            options={STATUS_TABS.map((t) => ({
+              ...t,
+              count: t.value === status && !loading ? meta.total : undefined,
+            }))}
+          />
           <select
             value={prodi}
             onChange={(e) => {
               setProdi(e.target.value);
               setPage(1);
             }}
-            className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-200"
+            className="form-control w-full py-2 md:w-52"
+            aria-label="Program studi"
           >
-            <option value="">Semua Prodi</option>
+            <option value="">Semua program studi</option>
             <option value="IF">Informatika (IF)</option>
             <option value="SI">Sistem Informasi (SI)</option>
             <option value="TE">Teknik Elektro (TE)</option>
           </select>
         </div>
-      </div>
 
-      {/* Verification Items Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
-        {loading ? (
-          <div className="p-16 text-center">
-            <div className="w-10 h-10 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-            <p className="text-sm font-medium text-slate-500">Memuat antrean verifikasi...</p>
-          </div>
+        {loading && items.length === 0 ? (
+          <SkeletonRows rows={4} />
         ) : items.length === 0 ? (
-          <div className="p-16 text-center">
-            <CheckCircle className="w-14 h-14 text-slate-300 mx-auto mb-3" />
-            <h4 className="text-base font-semibold text-slate-700">Tidak ada permohonan</h4>
-            <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-              Tidak ada dokumen pada status &quot;{status || "semua"}&quot; yang perlu diproses saat ini.
-            </p>
-          </div>
+          <EmptyState
+            icon={<CheckCircle2 className="h-6 w-6" />}
+            title={status === "pending" ? "Antrean kosong" : "Tidak ada permohonan"}
+            description={
+              status === "pending"
+                ? "Semua permohonan publikasi sudah diproses. Kerja bagus!"
+                : "Tidak ada permohonan dengan status ini."
+            }
+          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50/70 border-b border-slate-100 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+          <div className={cn("transition-opacity", loading && "opacity-60")}>
+            {/* Tabel (tablet & desktop) */}
+            <table className="hidden w-full table-fixed text-left text-sm md:table">
+              <thead className="border-b border-slate-100 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                 <tr>
-                  <th className="px-6 py-3.5">Dokumen</th>
-                  <th className="px-6 py-3.5">Prodi</th>
-                  <th className="px-6 py-3.5">Pemohon</th>
-                  <th className="px-6 py-3.5">Waktu Pengajuan</th>
-                  <th className="px-6 py-3.5">Status</th>
-                  <th className="px-6 py-3.5 text-right">Aksi Putusan</th>
+                  <th className="px-6 py-3">Dokumen</th>
+                  <th className="w-[20%] px-4 py-3">Pemohon</th>
+                  <th className="w-[18%] px-4 py-3">Status</th>
+                  <th className="w-[190px] px-4 py-3 text-right">
+                    <span className="sr-only">Aksi</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700">
+              <tbody className="divide-y divide-slate-100">
                 {items.map((item) => (
-                  <tr key={item.id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-6 py-4">
-                      <div>
-                        <Link
-                          href={`/berkas/${item.document.id}`}
-                          className="font-semibold text-slate-900 hover:text-indigo-600 line-clamp-1 transition-colors"
-                        >
-                          {item.document.title}
-                        </Link>
-                        <span className="text-xs text-slate-400 font-mono">
-                          Dokumen #{item.document.id}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className="text-xs font-semibold text-slate-600">
+                  <tr key={item.id} className="transition-colors hover:bg-slate-50/60">
+                    <td className="px-6 py-3.5">
+                      <Link
+                        href={`/berkas/${item.document.id}`}
+                        className="block truncate font-semibold text-slate-900 hover:text-primary-700"
+                        title={item.document.title}
+                      >
+                        {item.document.title}
+                      </Link>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        <span className="font-mono">#{item.document.id}</span>
+                        <span className="mx-1.5 text-slate-300">•</span>
                         {item.document.prodi || "Fakultas"}
-                      </span>
+                      </p>
                     </td>
-                    <td className="px-6 py-4">
-                      <span className="text-xs font-medium text-slate-800">
-                        {item.requested_by.name}
-                      </span>
+                    <td className="px-4 py-3.5">
+                      <p className="truncate text-[13px] font-medium text-slate-800">{item.requested_by.name}</p>
+                      <p className="text-xs text-slate-400">{formatDate(item.requested_at, true)}</p>
                     </td>
-                    <td className="px-6 py-4 text-xs text-slate-500">
-                      {new Date(item.requested_at).toLocaleString("id-ID", {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
+                    <td className="px-4 py-3.5">
+                      <StatusCell item={item} />
                     </td>
-                    <td className="px-6 py-4">
-                      {item.status === "pending" && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-                          <Clock className="w-3 h-3" /> Menunggu
-                        </span>
-                      )}
-                      {item.status === "approved" && (
-                        <div>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                            <Check className="w-3 h-3" /> Disetujui
-                          </span>
-                          {item.verified_by && (
-                            <p className="text-[11px] text-slate-400 mt-0.5">
-                              oleh {item.verified_by.name}
-                            </p>
-                          )}
-                        </div>
-                      )}
-                      {item.status === "rejected" && (
-                        <div>
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">
-                            <X className="w-3 h-3" /> Ditolak
-                          </span>
-                          {item.reason && (
-                            <p className="text-[11px] text-red-600 italic mt-0.5 max-w-xs">
-                              &quot;{item.reason}&quot;
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-right">
+                    <td className="px-4 py-3.5">
                       {item.status === "pending" ? (
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            onClick={() => {
-                              setActionError(null);
-                              setApproveTarget(item);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Setujui</span>
-                          </button>
-                          <button
-                            onClick={() => {
-                              setActionError(null);
-                              setRejectReason("");
-                              setRejectTarget(item);
-                            }}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm transition-colors"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                            <span>Tolak</span>
-                          </button>
-                          <Link
-                            href={`/berkas/${item.document.id}`}
-                            className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg"
-                            title="Tinjau Berkas"
-                          >
-                            <ExternalLink className="w-4 h-4" />
+                        <DecisionButtons item={item} />
+                      ) : (
+                        <div className="flex justify-end">
+                          <Link href={`/berkas/${item.document.id}`} className={buttonClass("ghost", "sm")}>
+                            Lihat berkas
+                            <ArrowRight className="h-3.5 w-3.5" />
                           </Link>
                         </div>
-                      ) : (
-                        <Link
-                          href={`/berkas/${item.document.id}`}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
-                        >
-                          <span>Rincian Berkas</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </Link>
                       )}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
+
+            {/* Kartu (ponsel) */}
+            <ul className="divide-y divide-slate-100 md:hidden">
+              {items.map((item) => (
+                <li key={item.id} className="space-y-3 px-4 py-4">
+                  <div>
+                    <Link href={`/berkas/${item.document.id}`} className="line-clamp-2 text-sm font-semibold text-slate-900">
+                      {item.document.title}
+                    </Link>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      {item.requested_by.name} · {item.document.prodi || "Fakultas"} · {formatDate(item.requested_at)}
+                    </p>
+                  </div>
+                  <div className="flex items-end justify-between gap-2">
+                    <StatusCell item={item} />
+                    {item.status === "pending" && <DecisionButtons item={item} />}
+                  </div>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
-        {/* Pagination */}
-        {meta.total_pages > 1 && (
-          <div className="flex items-center justify-between px-6 py-4 border-t border-slate-100 bg-slate-50/40 text-xs">
-            <span className="text-slate-500">
-              Halaman {meta.page} dari {meta.total_pages} ({meta.total} permohonan)
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                disabled={meta.page <= 1}
-                onClick={() => setPage((p) => Math.max(p - 1, 1))}
-                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-white disabled:opacity-40"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                disabled={meta.page >= meta.total_pages}
-                onClick={() => setPage((p) => Math.min(p + 1, meta.total_pages))}
-                className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-white disabled:opacity-40"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
+        <Pagination
+          page={meta.page}
+          totalPages={meta.total_pages}
+          total={meta.total}
+          shown={items.length}
+          unit="permohonan"
+          onPage={setPage}
+        />
+      </Card>
+
+      {/* Modal: setujui */}
+      <Modal
+        open={!!approveTarget}
+        onClose={() => !actionLoading && setApproveTarget(null)}
+        icon={
+          <ModalIcon tone="emerald">
+            <CheckCircle2 className="h-5 w-5" />
+          </ModalIcon>
+        }
+        title="Setujui publikasi berkas?"
+        description={
+          <>
+            <strong className="text-slate-800">{approveTarget?.document.title}</strong> akan langsung dapat diakses di
+            Explorer Publik.
+          </>
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setApproveTarget(null)} disabled={actionLoading}>
+              Batal
+            </Button>
+            <Button variant="success" onClick={handleApprove} loading={actionLoading}>
+              {actionLoading ? "Memproses..." : "Ya, Setujui"}
+            </Button>
+          </>
+        }
+      >
+        {actionError ? (
+          <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-xs text-red-700">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {actionError}
           </div>
-        )}
-      </div>
+        ) : null}
+      </Modal>
 
-      {/* Approve Confirmation Modal */}
-      {approveTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 animate-in fade-in zoom-in-95 duration-150">
-            <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-4">
-              <CheckCircle className="w-6 h-6" />
-            </div>
-            <h3 className="text-lg font-bold text-slate-900">Setujui Publikasi Dokumen?</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Dokumen <strong className="text-slate-800">{approveTarget.document.title}</strong> akan
-              segera dapat diakses oleh publik di katalog explorer publik.
-            </p>
-
-            {actionError && (
-              <div className="mt-3 p-3 rounded-lg bg-red-50 text-red-700 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                <span>{actionError}</span>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-3 mt-6">
-              <button
-                onClick={() => setApproveTarget(null)}
-                disabled={actionLoading}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
+      {/* Modal: tolak */}
+      <Modal
+        open={!!rejectTarget}
+        onClose={() => !actionLoading && setRejectTarget(null)}
+        size="lg"
+        icon={
+          <ModalIcon tone="red">
+            <XCircle className="h-5 w-5" />
+          </ModalIcon>
+        }
+        title="Tolak permohonan publikasi"
+        description={
+          <>
+            <strong className="text-slate-800">{rejectTarget?.document.title}</strong>. Pengunggah akan menerima
+            notifikasi beserta alasan penolakan.
+          </>
+        }
+      >
+        <form onSubmit={handleReject} className="space-y-4">
+          <div>
+            <div className="mb-1.5 flex items-baseline justify-between">
+              <label htmlFor="reject-reason" className="text-xs font-semibold text-slate-700">
+                Alasan penolakan <span className="text-red-500">*</span>
+              </label>
+              <span
+                className={cn(
+                  "text-[11px] tabular-nums",
+                  rejectReason.trim().length > 0 && rejectReason.trim().length < 5 ? "text-red-500" : "text-slate-400"
+                )}
               >
-                Batal
-              </button>
-              <button
-                onClick={handleApprove}
-                disabled={actionLoading}
-                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm flex items-center gap-2"
-              >
-                {actionLoading ? "Memproses..." : "Ya, Setujui"}
-              </button>
+                {rejectReason.length}/500
+              </span>
             </div>
+            <textarea
+              id="reject-reason"
+              rows={4}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Contoh: lembar pengesahan belum ditandatangani Kaprodi."
+              className="form-control"
+              required
+              minLength={5}
+              maxLength={500}
+            />
+            <p className="mt-1 text-[11px] text-slate-400">Minimal 5 karakter. Tulis alasan yang jelas agar mudah diperbaiki.</p>
           </div>
-        </div>
-      )}
 
-      {/* Reject Modal with Reason Input */}
-      {rejectTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 animate-in fade-in zoom-in-95 duration-150">
-            <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mb-4">
-              <XCircle className="w-6 h-6" />
+          {actionError && (
+            <div className="flex items-center gap-2 rounded-xl bg-red-50 p-3 text-xs text-red-700">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {actionError}
             </div>
-            <h3 className="text-lg font-bold text-slate-900">Tolak Permohonan Publikasi</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Dokumen: <strong className="text-slate-800">{rejectTarget.document.title}</strong>.
-              Pengunggah akan menerima notifikasi beserta alasan penolakan ini.
-            </p>
+          )}
 
-            <form onSubmit={handleReject} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Alasan Penolakan <span className="text-red-500">* (5 - 500 karakter)</span>
-                </label>
-                <textarea
-                  rows={3}
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  placeholder="Contoh: Dokumen belum memiliki tanda tangan Kaprodi / format tidak sesuai pedoman..."
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-red-200 focus:border-red-500"
-                  required
-                  minLength={5}
-                  maxLength={500}
-                />
-                <span className="text-[11px] text-slate-400">{rejectReason.length}/500 karakter</span>
-              </div>
-
-              {actionError && (
-                <div className="p-3 rounded-lg bg-red-50 text-red-700 text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  <span>{actionError}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setRejectTarget(null)}
-                  disabled={actionLoading}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={actionLoading || rejectReason.trim().length < 5}
-                  className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow-sm flex items-center gap-2 disabled:opacity-50"
-                >
-                  {actionLoading ? "Memproses..." : "Tolak Dokumen"}
-                </button>
-              </div>
-            </form>
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+            <Button type="button" variant="secondary" onClick={() => setRejectTarget(null)} disabled={actionLoading}>
+              Batal
+            </Button>
+            <Button type="submit" variant="danger" loading={actionLoading} disabled={rejectReason.trim().length < 5}>
+              {actionLoading ? "Memproses..." : "Tolak Berkas"}
+            </Button>
           </div>
-        </div>
-      )}
+        </form>
+      </Modal>
     </div>
   );
 }

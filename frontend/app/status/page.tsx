@@ -126,7 +126,7 @@ export default function SystemStatusPage() {
       status: healthStatus.status === "ok" ? "operational" : "outage",
       latencyMs: healthStatus.latencyMs,
       details: healthStatus.message,
-      icon: <Server className="w-5 h-5 text-indigo-600" />,
+      icon: <Server className="w-5 h-5 text-primary-600" />,
     },
     {
       name: "Database Cluster (MySQL 8.0)",
@@ -135,7 +135,7 @@ export default function SystemStatusPage() {
       status: readyStatus.status === "ok" ? "operational" : "outage",
       latencyMs: readyStatus.latencyMs,
       details: readyStatus.status === "ok" ? "Koneksi pool aktif & responsif" : readyStatus.message,
-      icon: <Database className="w-5 h-5 text-blue-600" />,
+      icon: <Database className="w-5 h-5 text-primary-600" />,
     },
     {
       name: "Cloud Storage Engine (GCS)",
@@ -152,7 +152,7 @@ export default function SystemStatusPage() {
       category: "security",
       status: healthStatus.status === "ok" ? "operational" : "outage",
       details: "Perlindungan brute-force & reuse detection aktif",
-      icon: <ShieldCheck className="w-5 h-5 text-purple-600" />,
+      icon: <ShieldCheck className="w-5 h-5 text-sky-600" />,
     },
     {
       name: "Worker Retensi Dokumen",
@@ -179,7 +179,7 @@ export default function SystemStatusPage() {
             </Link>
             <div className="h-4 w-px bg-slate-300" />
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
+              <div className="w-8 h-8 rounded-lg bg-primary-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
                 S
               </div>
               <div>
@@ -203,7 +203,7 @@ export default function SystemStatusPage() {
             </Link>
             <Link
               href="/login"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition-colors shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary-600 text-white text-xs font-semibold hover:bg-primary-700 transition-colors shadow-sm"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>Masuk</span>
@@ -289,12 +289,12 @@ export default function SystemStatusPage() {
           <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h3 className="font-bold text-slate-900 text-base">Komponen Layanan SIFITE</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="mt-1 text-sm text-slate-500">
                 Pemantauan berkala kesehatan subsistem dan infrastruktur
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-              <Activity className="w-4 h-4 text-indigo-500" />
+              <Activity className="w-4 h-4 text-primary-500" />
               <span>Live Monitor</span>
             </div>
           </div>

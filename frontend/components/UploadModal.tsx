@@ -277,15 +277,15 @@ export default function UploadModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+    <div className="fixed inset-0 z-50 !mt-0 overflow-y-auto bg-slate-900/50 backdrop-blur-[2px] flex items-start justify-center p-4 sm:py-10">
+      <div className="my-auto bg-white rounded-2xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/50">
           <div>
             <h3 className="text-lg font-bold text-slate-800">
               Unggah Berkas Digital
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="mt-1 text-sm text-slate-500">
               Simpan dokumen ke sistem arsip digital Fakultas FITE
             </p>
           </div>
@@ -308,7 +308,7 @@ export default function UploadModal({
 
           {/* Drag & Drop File Zone */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+            <label className="form-label">
               Pilih Berkas <span className="text-red-500">*</span>
             </label>
             <div
@@ -319,10 +319,10 @@ export default function UploadModal({
               onClick={() => fileInputRef.current?.click()}
               className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
                 dragActive
-                  ? "border-indigo-500 bg-indigo-50/50"
+                  ? "border-primary-500 bg-primary-50/50"
                   : file
                     ? "border-emerald-400 bg-emerald-50/30"
-                    : "border-slate-300 hover:border-indigo-400 bg-slate-50/50 hover:bg-slate-50"
+                    : "border-slate-300 hover:border-primary-400 bg-slate-50/50 hover:bg-slate-50"
               }`}
             >
               <input
@@ -350,12 +350,12 @@ export default function UploadModal({
                 </div>
               ) : (
                 <div className="flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
+                  <div className="w-12 h-12 rounded-full bg-primary-50 text-primary-600 flex items-center justify-center mb-3">
                     <UploadCloud className="w-6 h-6" />
                   </div>
                   <p className="text-sm font-medium text-slate-700">
                     Tarik dan lepaskan berkas di sini, atau{" "}
-                    <span className="text-indigo-600 font-semibold underline">
+                    <span className="text-primary-600 font-semibold underline">
                       pilih dari perangkat
                     </span>
                   </p>
@@ -370,7 +370,7 @@ export default function UploadModal({
           {/* Title & Category Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="form-label">
                 Judul Berkas <span className="text-red-500">*</span>
               </label>
               <input
@@ -378,10 +378,8 @@ export default function UploadModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Contoh: Surat Keputusan Pembimbing Skripsi"
-                className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 ${
-                  fieldErrors.title
-                    ? "border-red-300 focus:ring-red-200"
-                    : "border-slate-300 focus:ring-indigo-200 focus:border-indigo-500"
+                className={`form-control ${
+                  fieldErrors.title ? "border-red-300 focus:border-red-500 focus:ring-red-100" : ""
                 }`}
                 required
               />
@@ -391,14 +389,14 @@ export default function UploadModal({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="form-label">
                 Kategori Berkas <span className="text-red-500">*</span>
               </label>
               <select
                 value={categoryId}
                 onChange={(e) => setCategoryId(Number(e.target.value))}
                 disabled={loadingMeta}
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-500"
+                className="form-control"
                 required
               >
                 <option value="" disabled>
@@ -426,7 +424,7 @@ export default function UploadModal({
           {/* Program Studi Selector for Privileged / Users without fixed prodi */}
           {(!user?.prodi?.id || isPrivileged) && (
             <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="form-label">
                 Program Studi{" "}
                 {isPrivileged && !subjectUserId && (
                   <span className="text-red-500">*</span>
@@ -438,10 +436,8 @@ export default function UploadModal({
                   setProdiId(e.target.value ? Number(e.target.value) : "")
                 }
                 disabled={loadingMeta}
-                className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 ${
-                  fieldErrors.prodi_id
-                    ? "border-red-300 focus:ring-red-200"
-                    : "border-slate-300 focus:ring-indigo-200 focus:border-indigo-500"
+                className={`form-control ${
+                  fieldErrors.prodi_id ? "border-red-300 focus:border-red-500 focus:ring-red-100" : ""
                 }`}
               >
                 <option value="">
@@ -471,10 +467,10 @@ export default function UploadModal({
 
           {/* Privileged Archival Configuration (BAAK & Super Admin - UC-23) */}
           {isPrivileged && (
-            <div className="p-4 rounded-xl bg-indigo-50/40 border border-indigo-100 space-y-3">
+            <div className="p-4 rounded-xl bg-primary-50/40 border border-primary-100 space-y-3">
               <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-indigo-600" />
-                <span className="text-xs font-bold text-indigo-950 uppercase tracking-wider">
+                <UserCheck className="w-4 h-4 text-primary-600" />
+                <span className="text-xs font-bold text-primary-950 uppercase tracking-wider">
                   Pengaturan Khusus BAAK & Admin (Arsip Atas Nama & Retroaktif)
                 </span>
               </div>
@@ -482,7 +478,7 @@ export default function UploadModal({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {/* Subject User ID */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="form-label">
                     ID Pengguna Sivitas (Subjek Pemilik)
                   </label>
                   <input
@@ -491,10 +487,8 @@ export default function UploadModal({
                     value={subjectUserId}
                     onChange={(e) => setSubjectUserId(e.target.value)}
                     placeholder="Contoh: 8 (Kosongkan jika atas nama sendiri)"
-                    className={`w-full px-3.5 py-2 rounded-lg border text-sm text-slate-800 bg-white placeholder-slate-400 focus:outline-none focus:ring-2 ${
-                      fieldErrors.subject_user_id
-                        ? "border-red-300 focus:ring-red-200"
-                        : "border-slate-300 focus:ring-indigo-200 focus:border-indigo-500"
+                    className={`form-control ${
+                      fieldErrors.subject_user_id ? "border-red-300 focus:border-red-500 focus:ring-red-100" : ""
                     }`}
                   />
                   {fieldErrors.subject_user_id ? (
@@ -510,7 +504,7 @@ export default function UploadModal({
 
                 {/* Tanggal Arsip Retroaktif */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  <label className="form-label">
                     Tanggal Arsip Retroaktif (Lampau)
                   </label>
                   <input
@@ -518,10 +512,8 @@ export default function UploadModal({
                     value={archivedAt}
                     max={new Date().toISOString().split("T")[0]}
                     onChange={(e) => setArchivedAt(e.target.value)}
-                    className={`w-full px-3.5 py-2 rounded-lg border text-sm text-slate-800 bg-white focus:outline-none focus:ring-2 ${
-                      fieldErrors.archived_at
-                        ? "border-red-300 focus:ring-red-200"
-                        : "border-slate-300 focus:ring-indigo-200 focus:border-indigo-500"
+                    className={`form-control ${
+                      fieldErrors.archived_at ? "border-red-300 focus:border-red-500 focus:ring-red-100" : ""
                     }`}
                   />
                   {fieldErrors.archived_at ? (
@@ -540,14 +532,14 @@ export default function UploadModal({
 
           {/* Visibility Option */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+            <label className="form-label">
               Akses & Visibilitas
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label
                 className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
                   visibility === "private"
-                    ? "border-indigo-600 bg-indigo-50/40 text-slate-900 ring-1 ring-indigo-600"
+                    ? "border-primary-600 bg-primary-50/40 text-slate-900 ring-1 ring-primary-600"
                     : "border-slate-200 hover:border-slate-300 text-slate-600"
                 }`}
               >
@@ -557,11 +549,11 @@ export default function UploadModal({
                   value="private"
                   checked={visibility === "private"}
                   onChange={() => setVisibility("private")}
-                  className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
+                  className="mt-0.5 text-primary-600 focus:ring-primary-500"
                 />
                 <div>
                   <span className="block text-sm font-semibold text-slate-800">
-                    Internal / Terbatas
+                    Privat / Terbatas
                   </span>
                   <span className="block text-xs text-slate-500 mt-0.5">
                     Hanya dapat diakses oleh pihak berwenang sesuai hak akses
@@ -573,7 +565,7 @@ export default function UploadModal({
               <label
                 className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-all ${
                   visibility === "public"
-                    ? "border-indigo-600 bg-indigo-50/40 text-slate-900 ring-1 ring-indigo-600"
+                    ? "border-primary-600 bg-primary-50/40 text-slate-900 ring-1 ring-primary-600"
                     : "border-slate-200 hover:border-slate-300 text-slate-600"
                 }`}
               >
@@ -583,7 +575,7 @@ export default function UploadModal({
                   value="public"
                   checked={visibility === "public"}
                   onChange={() => setVisibility("public")}
-                  className="mt-0.5 text-indigo-600 focus:ring-indigo-500"
+                  className="mt-0.5 text-primary-600 focus:ring-primary-500"
                 />
                 <div>
                   <span className="block text-sm font-semibold text-slate-800">
@@ -614,7 +606,7 @@ export default function UploadModal({
 
           {/* Description & Optional Fields */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+            <label className="form-label">
               Deskripsi Berkas (Opsional)
             </label>
             <textarea
@@ -622,7 +614,7 @@ export default function UploadModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Catatan tambahan mengenai berkas ini..."
-              className="w-full px-3.5 py-2 rounded-lg border border-slate-300 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:border-indigo-500"
+              className="form-control"
             />
           </div>
 
@@ -639,7 +631,7 @@ export default function UploadModal({
             <button
               type="submit"
               disabled={submitting || !file}
-              className="px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-sm shadow-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
+              className="px-5 py-2.5 rounded-lg bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 transition-colors"
             >
               {submitting ? (
                 <>

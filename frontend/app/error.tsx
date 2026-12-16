@@ -26,7 +26,7 @@ export default function Error({
         </p>
         <button
           onClick={() => reset()}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors shadow-sm"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white font-medium text-sm transition-colors shadow-sm"
         >
           <RefreshCw className="w-4 h-4" /> Coba Lagi
         </button>

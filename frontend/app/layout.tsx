@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import "@fontsource-variable/inter";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth";
+import { ToastProvider } from "@/lib/toast";
 
 export const metadata: Metadata = {
   title: "SIFITE - Sistem Informasi Arsip Berkas Digital FITE",
@@ -14,8 +16,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="id">
-      <body className="antialiased min-h-screen bg-slate-50 text-slate-900">
-        <AuthProvider>{children}</AuthProvider>
+      <body className="antialiased min-h-screen font-sans text-slate-900">
+        <ToastProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </ToastProvider>
       </body>
     </html>
   );
