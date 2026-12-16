@@ -7,23 +7,34 @@ import {
   ArrowLeft,
   Download,
   Trash2,
-  Edit3,
+  Pencil,
   Globe,
   Lock,
   Clock,
-  CheckCircle,
   XCircle,
-  FileText,
-  Calendar,
-  User,
-  Building,
-  HardDrive,
   ShieldCheck,
-  AlertCircle,
-  Eye,
+  AlertTriangle,
+  FileQuestion,
+  Info,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useToast } from "@/lib/toast";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  DocumentStateBadges,
+  EmptyState,
+  FileTypeIcon,
+  LoadingState,
+  Modal,
+  ModalIcon,
+  buttonClass,
+  formatDate,
+  formatSizeKB,
+} from "@/components/ui";
 
 interface DocumentDetail {
   id: number;
@@ -49,10 +60,52 @@ interface Category {
   name: string;
 }
 
+const ROLE_LABEL: Record<string, string> = {
+  super_admin: "Super Admin",
+  dekan: "Dekan",
+  baak: "BAAK",
+  kaprodi: "Kaprodi",
+  dosen: "Dosen",
+  mahasiswa: "Mahasiswa",
+};
+
+function InfoRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-3 text-sm">
+      <dt className="shrink-0 text-slate-500">{label}</dt>
+      <dd className="min-w-0 text-right font-medium text-slate-800">{children}</dd>
+    </div>
+  );
+}
+
+function Person({ p }: { p: DocumentDetail["uploader"] }) {
+  const initials = p.name
+    .split(" ")
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+  return (
+    <div className="flex items-center gap-3">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-50 text-xs font-bold text-primary-700">
+        {initials}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold text-slate-800">{p.name}</p>
+        <p className="truncate text-xs text-slate-500">
+          {ROLE_LABEL[p.role] || p.role}
+          {p.nim ? ` · ${p.nim}` : p.nip ? ` · NIP ${p.nip}` : ""}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function DocumentDetailPage() {
   const params = useParams();
   const router = useRouter();
   const { user } = useAuth();
+  const toast = useToast();
   const docId = params.id as string;
 
   const [doc, setDoc] = useState<DocumentDetail | null>(null);
@@ -69,6 +122,7 @@ export default function DocumentDetailPage() {
 
   // Visibility Change State
   const [visChanging, setVisChanging] = useState(false);
+  const [confirmPublicOpen, setConfirmPublicOpen] = useState(false);
 
   // Delete State
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -111,28 +165,35 @@ export default function DocumentDetailPage() {
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
     } catch (err: any) {
-      alert("Gagal mengunduh berkas: " + (err.message || "Kesalahan jaringan."));
+      toast.error("Gagal mengunduh berkas", err.message || "Kesalahan jaringan.");
     }
   };
 
-  const handleToggleVisibility = async () => {
+  const changeVisibility = async (nextVis: "public" | "private") => {
     if (!doc) return;
-    const nextVis = doc.visibility === "public" ? "private" : "public";
-    if (nextVis === "public") {
-      const confirm = window.confirm(
-        "Mengubah visibilitas ke Publik memerlukan verifikasi ulang oleh BAAK/Super Admin sebelum muncul di katalog publik. Lanjutkan?"
-      );
-      if (!confirm) return;
-    }
-
     setVisChanging(true);
     try {
       await api.patch(`/api/v1/documents/${doc.id}/visibility`, { visibility: nextVis });
+      toast.success(
+        nextVis === "public" ? "Diajukan untuk publikasi" : "Berkas dijadikan privat",
+        nextVis === "public" ? "Berkas akan tampil di Explorer Publik setelah disetujui BAAK." : undefined
+      );
+      setConfirmPublicOpen(false);
       fetchDocument();
     } catch (err: any) {
-      alert("Gagal mengubah visibilitas: " + (err.message || "Akses ditolak."));
+      toast.error("Gagal mengubah visibilitas", err.message || "Akses ditolak.");
     } finally {
       setVisChanging(false);
+    }
+  };
+
+  const handleToggleVisibility = () => {
+    if (!doc) return;
+    if (doc.visibility === "public") {
+      changeVisibility("private");
+    } else {
+      // Publik memerlukan verifikasi ulang: minta konfirmasi lewat modal
+      setConfirmPublicOpen(true);
     }
   };
 
@@ -147,10 +208,11 @@ export default function DocumentDetailPage() {
         description: editDesc.trim(),
         category_id: Number(editCategoryId),
       });
+      toast.success("Data berkas diperbarui");
       setEditOpen(false);
       fetchDocument();
     } catch (err: any) {
-      alert("Gagal memperbarui metadata: " + (err.message || "Terjadi kesalahan."));
+      toast.error("Gagal memperbarui data", err.message || "Terjadi kesalahan.");
     } finally {
       setUpdating(false);
     }
@@ -164,68 +226,33 @@ export default function DocumentDetailPage() {
         ? `/api/v1/documents/${doc.id}?force=true`
         : `/api/v1/documents/${doc.id}`;
       await api.delete(url);
+      toast.success("Berkas dihapus");
       router.push("/berkas");
     } catch (err: any) {
-      alert("Gagal menghapus berkas: " + (err.message || "Akses ditolak."));
+      toast.error("Gagal menghapus berkas", err.message || "Akses ditolak.");
       setDeleting(false);
     }
   };
 
-  const formatSize = (kb: number) => {
-    if (!kb) return "0 KB";
-    if (kb < 1024) return `${kb} KB`;
-    return `${(kb / 1024).toFixed(2)} MB`;
-  };
-
-  const getStatusBadge = (status?: string) => {
-    if (!status) return null;
-    switch (status) {
-      case "approved":
-        return (
-          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-            <CheckCircle className="w-3.5 h-3.5" /> Disetujui BAAK
-          </span>
-        );
-      case "pending":
-        return (
-          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
-            <Clock className="w-3.5 h-3.5" /> Menunggu Verifikasi BAAK
-          </span>
-        );
-      case "rejected":
-        return (
-          <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-800">
-            <XCircle className="w-3.5 h-3.5" /> Ditolak BAAK
-          </span>
-        );
-      default:
-        return null;
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="p-16 text-center">
-        <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-        <p className="text-sm font-medium text-slate-500">Memuat rincian berkas...</p>
-      </div>
-    );
+  if (loading && !doc) {
+    return <LoadingState label="Memuat rincian berkas..." />;
   }
 
   if (error || !doc) {
     return (
-      <div className="max-w-xl mx-auto p-8 text-center bg-white rounded-2xl border border-slate-200 mt-10">
-        <AlertCircle className="w-12 h-12 text-red-500 mx-auto mb-3" />
-        <h3 className="text-lg font-bold text-slate-800">Berkas Tidak Ditemukan</h3>
-        <p className="text-xs text-slate-500 mt-1">{error}</p>
-        <button
-          onClick={() => router.push("/berkas")}
-          className="mt-6 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Kembali ke Berkas</span>
-        </button>
-      </div>
+      <Card className="mx-auto mt-6 max-w-xl">
+        <EmptyState
+          icon={<FileQuestion className="h-6 w-6" />}
+          title="Berkas tidak ditemukan"
+          description={error || undefined}
+          action={
+            <Link href="/berkas" className={buttonClass("primary", "sm")}>
+              <ArrowLeft className="h-4 w-4" />
+              Kembali ke File Explorer
+            </Link>
+          }
+        />
+      </Card>
     );
   }
 
@@ -238,319 +265,275 @@ export default function DocumentDetailPage() {
     user?.id === doc.uploader.id ||
     user?.role === "super_admin";
 
-  return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Back button */}
-      <div>
-        <button
-          onClick={() => router.push("/berkas")}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors"
+  const actionsCard = (
+    <Card className="space-y-2 p-4">
+      <Button size="lg" className="w-full" onClick={handleDownload}>
+        <Download className="h-4 w-4" />
+        Unduh Berkas
+        <span className="font-normal text-primary-200">· {formatSizeKB(doc.size_kb)}</span>
+      </Button>
+      {canEdit && (
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={() => setEditOpen(true)}>
+            <Pencil className="h-4 w-4" />
+            Ubah Data
+          </Button>
+          <Button variant="secondary" onClick={handleToggleVisibility} loading={visChanging}>
+            {!visChanging && (doc.visibility === "public" ? <Lock className="h-4 w-4" /> : <Globe className="h-4 w-4" />)}
+            {doc.visibility === "public" ? "Jadikan Privat" : "Ajukan Publik"}
+          </Button>
+        </div>
+      )}
+      {canDelete && (
+        <Button
+          variant="ghost"
+          className="w-full text-red-600 hover:bg-red-50 hover:text-red-700"
+          onClick={() => setDeleteOpen(true)}
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Kembali ke Daftar Berkas</span>
-        </button>
-      </div>
+          <Trash2 className="h-4 w-4" />
+          Hapus Berkas
+        </Button>
+      )}
+    </Card>
+  );
 
-      {/* Main Document Header Card */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm">
-        <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-4">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-md text-xs font-bold uppercase tracking-wider bg-slate-100 text-slate-700">
-                {doc.extension}
-              </span>
-              <span className="px-2.5 py-0.5 rounded-md text-xs font-medium bg-indigo-50 text-indigo-700">
-                {doc.category.name}
-              </span>
-              {doc.visibility === "public" ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-                  <Globe className="w-3 h-3" /> Publik
-                </span>
+  return (
+    <div className="space-y-6">
+      <Link
+        href="/berkas"
+        className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Kembali ke File Explorer
+      </Link>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+        {/* Kolom utama */}
+        <div className="min-w-0 space-y-6">
+          <Card className="p-5 sm:p-6">
+            <div className="flex items-start gap-4">
+              <FileTypeIcon ext={doc.extension} size="lg" />
+              <div className="min-w-0 flex-1">
+                <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                  <Badge tone="primary">{doc.category.name}</Badge>
+                  <DocumentStateBadges visibility={doc.visibility} status={doc.verification_status} />
+                </div>
+                <h1 className="text-xl font-bold leading-snug tracking-tight text-slate-900 sm:text-2xl">{doc.title}</h1>
+                <p className="mt-1 break-all font-mono text-xs text-slate-400">{doc.original_name}</p>
+              </div>
+            </div>
+
+            <div className="mt-5 border-t border-slate-100 pt-5">
+              <h2 className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">Deskripsi</h2>
+              {doc.description ? (
+                <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{doc.description}</p>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
-                  <Lock className="w-3 h-3" /> Internal
-                </span>
+                <p className="text-sm italic text-slate-400">Tidak ada deskripsi.</p>
               )}
-              {getStatusBadge(doc.verification_status)}
             </div>
+          </Card>
 
-            <h1 className="text-2xl font-extrabold text-slate-900 tracking-tight">{doc.title}</h1>
-            <p className="text-xs text-slate-400 font-mono">{doc.original_name}</p>
-          </div>
+          <div className="lg:hidden">{actionsCard}</div>
 
-          {/* Action buttons */}
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleDownload}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-sm shadow-indigo-200 transition-colors"
-            >
-              <Download className="w-4 h-4" />
-              <span>Unduh Berkas</span>
-            </button>
-
-            {canEdit && (
-              <>
-                <button
-                  onClick={() => setEditOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs transition-colors"
-                >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Ubah Data</span>
-                </button>
-                <button
-                  onClick={handleToggleVisibility}
-                  disabled={visChanging}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-xs transition-colors"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>{doc.visibility === "public" ? "Jadikan Internal" : "Jadikan Publik"}</span>
-                </button>
-              </>
-            )}
-
-            {canDelete && (
-              <button
-                onClick={() => setDeleteOpen(true)}
-                className="p-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 transition-colors"
-                title="Hapus Dokumen"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Description section */}
-        {doc.description && (
-          <div className="mt-5 p-4 rounded-xl bg-slate-50 border border-slate-200/60 text-xs text-slate-600 leading-relaxed">
-            <span className="font-semibold text-slate-800 block mb-1">Deskripsi:</span>
-            {doc.description}
-          </div>
-        )}
-      </div>
-
-      {/* Verification Notice */}
-      {doc.visibility === "public" && doc.verification_status === "pending" && (
-        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3 text-amber-900 text-xs">
-          <Clock className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
-          <div>
-            <h4 className="font-bold text-amber-800">Menunggu Verifikasi BAAK</h4>
-            <p className="mt-0.5 text-amber-700">
-              Dokumen ini diset ke <strong>Publik</strong> dan sedang menunggu verifikasi dari staf BAAK atau Super Admin.
-              Sebelum disetujui, berkas hanya terlihat oleh pihak internal yang berwenang.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Metadata Detail Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* Informasi Berkas */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-            <FileText className="w-4 h-4 text-indigo-600" /> Informasi Teknis Berkas
-          </h3>
-
-          <div className="space-y-3 text-xs divide-y divide-slate-100">
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">ID Dokumen</span>
-              <span className="font-mono font-semibold text-slate-800">#{doc.id}</span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Ukuran File</span>
-              <span className="font-semibold text-slate-800">{formatSize(doc.size_kb)}</span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Tipe Konten (MIME)</span>
-              <span className="font-mono text-slate-800">{doc.mime_type}</span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Format Ekstensi</span>
-              <span className="font-mono uppercase font-bold text-indigo-600">.{doc.extension}</span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Kategori Berkas</span>
-              <span className="font-semibold text-slate-800">{doc.category.name}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Informasi Pemilik & Kepemilikan */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-4">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
-            <User className="w-4 h-4 text-indigo-600" /> Kepemilikan & Program Studi
-          </h3>
-
-          <div className="space-y-3 text-xs divide-y divide-slate-100">
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Pengunggah (Uploader)</span>
-              <div className="text-right">
-                <p className="font-semibold text-slate-800">{doc.uploader.name}</p>
-                <p className="text-[11px] text-slate-400 uppercase">{doc.uploader.role}</p>
+          {/* Pemberitahuan status verifikasi */}
+          {doc.visibility === "public" && doc.verification_status === "pending" && (
+            <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+              <Clock className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+              <div>
+                <h4 className="text-sm font-semibold text-amber-900">Menunggu verifikasi BAAK</h4>
+                <p className="mt-0.5 text-xs leading-relaxed text-amber-800">
+                  Berkas ini diajukan sebagai <strong>Publik</strong>. Sebelum disetujui, berkas hanya terlihat oleh pihak
+                  internal yang berwenang.
+                </p>
               </div>
             </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Subjek Berkas (Owner)</span>
-              <div className="text-right">
-                <p className="font-semibold text-slate-800">{doc.owner.name}</p>
-                <p className="text-[11px] text-slate-400 uppercase">{doc.owner.role}</p>
+          )}
+          {doc.verification_status === "rejected" && (
+            <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4">
+              <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+              <div>
+                <h4 className="text-sm font-semibold text-red-900">Pengajuan publikasi ditolak</h4>
+                <p className="mt-0.5 text-xs leading-relaxed text-red-800">
+                  Lihat alasan penolakan di halaman Notifikasi, perbaiki berkas, lalu ajukan kembali.
+                </p>
               </div>
             </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Program Studi Terkait</span>
-              <span className="font-semibold text-slate-800">
+          )}
+
+          <Card>
+            <CardHeader title="Kepemilikan" description="Pihak yang mengunggah dan memiliki berkas ini" />
+            <div className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6">
+              <div>
+                <p className="mb-2 text-xs font-semibold text-slate-400">Pengunggah</p>
+                <Person p={doc.uploader} />
+              </div>
+              <div>
+                <p className="mb-2 text-xs font-semibold text-slate-400">Pemilik berkas</p>
+                <Person p={doc.owner} />
+              </div>
+            </div>
+          </Card>
+
+          <div className="flex items-start gap-3 rounded-2xl border border-primary-100 bg-primary-50/60 p-4 sm:p-5">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary-600" />
+            <div>
+              <h4 className="text-sm font-semibold text-primary-950">Kebijakan retensi 8 tahun</h4>
+              <p className="mt-1 text-xs leading-relaxed text-primary-900/80">
+                Berkas disimpan selama 8 tahun kalender. Setelah itu berkas ditandai kedaluwarsa dan dihapus permanen dari
+                Cloud Storage setelah 90 hari masa tenggang pemulihan.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Kolom samping */}
+        <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
+          <div className="hidden lg:block">{actionsCard}</div>
+
+          <Card>
+            <CardHeader title="Informasi Berkas" />
+            <dl className="divide-y divide-slate-100 px-5">
+              <InfoRow label="ID Dokumen">
+                <span className="font-mono">#{doc.id}</span>
+              </InfoRow>
+              <InfoRow label="Format">
+                <span className="uppercase">{doc.extension}</span>
+              </InfoRow>
+              <InfoRow label="Ukuran">{formatSizeKB(doc.size_kb)}</InfoRow>
+              <InfoRow label="Kategori">{doc.category.name}</InfoRow>
+              <InfoRow label="Program Studi">
                 {doc.prodi ? `${doc.prodi.name} (${doc.prodi.code})` : "Fakultas / Umum"}
-              </span>
-            </div>
-            <div className="flex justify-between py-1.5">
-              <span className="text-slate-500">Waktu Unggah</span>
-              <span className="text-slate-800 font-medium">
-                {new Date(doc.created_at).toLocaleString("id-ID", {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                })}
-              </span>
-            </div>
-            {doc.archived_at && (
-              <div className="flex justify-between py-1.5">
-                <span className="text-slate-500">Tanggal Arsip Terdaftar</span>
-                <span className="text-slate-800 font-medium">{doc.archived_at}</span>
-              </div>
-            )}
-          </div>
-        </div>
+              </InfoRow>
+              <InfoRow label="Diunggah">{formatDate(doc.created_at, true)}</InfoRow>
+              {doc.archived_at && <InfoRow label="Diarsipkan">{formatDate(doc.archived_at, true)}</InfoRow>}
+              <InfoRow label="Tipe MIME">
+                <span className="break-all font-mono text-xs text-slate-600">{doc.mime_type}</span>
+              </InfoRow>
+            </dl>
+          </Card>
+        </aside>
       </div>
 
-      {/* Retensi 8 Tahun Banner */}
-      <div className="p-5 rounded-2xl bg-indigo-50/60 border border-indigo-100 flex items-start gap-3.5 text-xs text-indigo-900">
-        <ShieldCheck className="w-5 h-5 text-indigo-600 flex-shrink-0 mt-0.5" />
-        <div className="space-y-1">
-          <h4 className="font-bold text-indigo-950">Kebijakan Retensi Berkas Digital FITE</h4>
-          <p className="text-indigo-800/90 leading-relaxed">
-            Sesuai peraturan fakultas dan SRS FITE, dokumen ini dilindungi kebijakan retensi otomatis selama 8 tahun kalender.
-            Setelah melewati masa 8 tahun, berkas akan ditandai kadaluarsa sebelum dihapus permanen dari Cloud Storage
-            setelah 90 hari masa tenggang pemulihan.
-          </p>
-        </div>
-      </div>
-
-      {/* Edit Metadata Modal */}
-      {editOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 animate-in fade-in zoom-in-95 duration-150">
-            <h3 className="text-lg font-bold text-slate-900">Ubah Data Berkas</h3>
-            <p className="text-xs text-slate-500 mt-1">Perbarui judul, kategori, dan deskripsi berkas.</p>
-
-            <form onSubmit={handleUpdateMetadata} className="mt-4 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Judul Berkas <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={editTitle}
-                  onChange={(e) => setEditTitle(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Kategori <span className="text-red-500">*</span>
-                </label>
-                <select
-                  value={editCategoryId}
-                  onChange={(e) => setEditCategoryId(Number(e.target.value))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                  required
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Deskripsi
-                </label>
-                <textarea
-                  rows={3}
-                  value={editDesc}
-                  onChange={(e) => setEditDesc(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-200"
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setEditOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={updating}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold"
-                >
-                  {updating ? "Menyimpan..." : "Simpan Perubahan"}
-                </button>
-              </div>
-            </form>
+      {/* Modal: ubah data */}
+      <Modal
+        open={editOpen}
+        onClose={() => !updating && setEditOpen(false)}
+        title="Ubah Data Berkas"
+        description="Perbarui judul, kategori, dan deskripsi berkas."
+        size="lg"
+      >
+        <form id="edit-doc-form" onSubmit={handleUpdateMetadata} className="space-y-4">
+          <div>
+            <label className="form-label">
+              Judul berkas <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={editTitle}
+              onChange={(e) => setEditTitle(e.target.value)}
+              className="form-control"
+              required
+            />
           </div>
-        </div>
-      )}
-
-      {/* Delete Confirmation Modal */}
-      {deleteOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 animate-in fade-in zoom-in-95 duration-150">
-            <div className="w-12 h-12 rounded-xl bg-red-50 text-red-600 flex items-center justify-center mb-4">
-              <AlertCircle className="w-6 h-6" />
-            </div>
-            <h3 className="text-lg font-bold text-slate-900">Hapus Berkas?</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Anda akan menghapus: <strong className="text-slate-800">{doc.title}</strong>.
-            </p>
-
-            {user?.role === "super_admin" && (
-              <div className="mt-4 p-3 rounded-xl bg-red-50/50 border border-red-200">
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-red-900">
-                  <input
-                    type="checkbox"
-                    checked={forceDelete}
-                    onChange={(e) => setForceDelete(e.target.checked)}
-                    className="rounded text-red-600 focus:ring-red-500"
-                  />
-                  <span>Hapus Permanen (Hard Delete GCS & Database)</span>
-                </label>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-3 mt-6">
-              <button
-                onClick={() => setDeleteOpen(false)}
-                disabled={deleting}
-                className="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                Batal
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleting}
-                className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold flex items-center gap-2"
-              >
-                {deleting ? "Menghapus..." : "Hapus Berkas"}
-              </button>
-            </div>
+          <div>
+            <label className="form-label">
+              Kategori <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={editCategoryId}
+              onChange={(e) => setEditCategoryId(Number(e.target.value))}
+              className="form-control"
+              required
+            >
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </div>
-        </div>
-      )}
+          <div>
+            <label className="form-label">Deskripsi</label>
+            <textarea rows={4} value={editDesc} onChange={(e) => setEditDesc(e.target.value)} className="form-control" />
+          </div>
+          <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
+            <Button type="button" variant="secondary" onClick={() => setEditOpen(false)} disabled={updating}>
+              Batal
+            </Button>
+            <Button type="submit" loading={updating}>
+              {updating ? "Menyimpan..." : "Simpan Perubahan"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal: konfirmasi ajukan publik */}
+      <Modal
+        open={confirmPublicOpen}
+        onClose={() => !visChanging && setConfirmPublicOpen(false)}
+        icon={
+          <ModalIcon tone="primary">
+            <Globe className="h-5 w-5" />
+          </ModalIcon>
+        }
+        title="Ajukan sebagai berkas publik?"
+        description="Berkas publik perlu diverifikasi BAAK atau Super Admin sebelum tampil di Explorer Publik. Selama menunggu, berkas tetap hanya terlihat oleh pihak internal."
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmPublicOpen(false)} disabled={visChanging}>
+              Batal
+            </Button>
+            <Button onClick={() => changeVisibility("public")} loading={visChanging}>
+              Ajukan Publikasi
+            </Button>
+          </>
+        }
+      />
+
+      {/* Modal: hapus */}
+      <Modal
+        open={deleteOpen}
+        onClose={() => !deleting && setDeleteOpen(false)}
+        icon={
+          <ModalIcon tone="red">
+            <AlertTriangle className="h-5 w-5" />
+          </ModalIcon>
+        }
+        title="Hapus berkas?"
+        description={
+          <>
+            Berkas <strong className="text-slate-800">{doc.title}</strong> akan dipindahkan ke masa tenggang 90 hari
+            sebelum dihapus permanen.
+          </>
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeleteOpen(false)} disabled={deleting}>
+              Batal
+            </Button>
+            <Button variant="danger" onClick={handleDelete} loading={deleting}>
+              {deleting ? "Menghapus..." : forceDelete ? "Hapus Permanen" : "Hapus Berkas"}
+            </Button>
+          </>
+        }
+      >
+        {user?.role === "super_admin" ? (
+          <label className="flex cursor-pointer gap-3 rounded-xl border border-red-200 bg-red-50/60 p-3.5">
+            <input
+              type="checkbox"
+              checked={forceDelete}
+              onChange={(e) => setForceDelete(e.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-red-300 text-red-600 focus:ring-red-500"
+            />
+            <span>
+              <span className="block text-sm font-semibold text-red-900">Hapus permanen (hard delete)</span>
+              <span className="mt-0.5 block text-xs leading-relaxed text-red-700">
+                Berkas langsung dihapus dari Cloud Storage dan database. Tindakan ini tidak dapat dibatalkan.
+              </span>
+            </span>
+          </label>
+        ) : null}
+      </Modal>
     </div>
   );
 }

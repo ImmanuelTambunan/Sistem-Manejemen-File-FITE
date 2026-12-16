@@ -71,7 +71,7 @@ export default function GantiSandiPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-100 p-4">
-      <div className="max-w-md w-full bg-white rounded-3xl p-8 shadow-xl border border-slate-200/80">
+      <div className="max-w-md w-full bg-white rounded-2xl p-8 shadow-xl border border-slate-200/80">
         <div className="text-center mb-6">
           <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-3">
             <KeyRound className="w-7 h-7" />
@@ -103,7 +103,7 @@ export default function GantiSandiPage() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="form-label">
               Kata Sandi Saat Ini / Sementara
             </label>
             <input
@@ -111,12 +111,12 @@ export default function GantiSandiPage() {
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               required
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="form-control"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="form-label">
               Kata Sandi Baru
             </label>
             <input
@@ -124,12 +124,12 @@ export default function GantiSandiPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="form-control"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="form-label">
               Konfirmasi Kata Sandi Baru
             </label>
             <input
@@ -137,7 +137,7 @@ export default function GantiSandiPage() {
               value={passwordConfirmation}
               onChange={(e) => setPasswordConfirmation(e.target.value)}
               required
-              className="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="form-control"
             />
           </div>
 
@@ -168,7 +168,7 @@ export default function GantiSandiPage() {
           <button
             type="submit"
             disabled={loading || !isStrong || !isConfirmed}
-            className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white font-medium text-sm transition-colors shadow-sm flex items-center justify-center gap-2 mt-2"
+            className="w-full py-3 px-4 rounded-xl bg-primary-600 hover:bg-primary-700 disabled:bg-primary-300 text-white font-medium text-sm transition-colors shadow-sm flex items-center justify-center gap-2 mt-2"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Simpan & Lanjutkan"}
           </button>
