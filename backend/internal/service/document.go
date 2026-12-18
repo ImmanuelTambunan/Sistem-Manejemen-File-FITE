@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"fite-arsip-api/internal/apperr"
 	"fite-arsip-api/internal/domain"
@@ -83,7 +84,7 @@ func likePattern(s string) string {
 func applyFilter(q *gorm.DB, f DocumentFilter, public bool) *gorm.DB {
 	if f.Q != "" {
 		p := likePattern(f.Q)
-		q = q.Where("(documents.title LIKE ? OR documents.original_name LIKE ?)", p, p)
+		q = q.Where("(documents.title LIKE ? OR documents.original_name LIKE ? OR documents.custom_category LIKE ?)", p, p, p)
 	}
 	if f.Prodi != "" {
 		q = q.Where("documents.prodi_id = (SELECT id FROM prodi WHERE code = ?)", f.Prodi)
@@ -167,15 +168,17 @@ func (s *DocumentService) CanView(ctx context.Context, actor *domain.User, d *do
 }
 
 type CreateInput struct {
-	Actor         *domain.User
-	Title         string
-	Description   *string
-	CategoryID    uint
-	Public        bool
-	ProdiID       *uint
-	SubjectUserID *uint
-	ArchivedAt    *time.Time
-	Upload        *UploadInfo
+	Actor       *domain.User
+	Title       string
+	Description *string
+	CategoryID  uint
+	// CustomCategory: jenis berkas yang diketik sendiri, wajib bila kategori "Lainnya".
+	CustomCategory *string
+	Public         bool
+	ProdiID        *uint
+	SubjectUserID  *uint
+	ArchivedAt     *time.Time
+	Upload         *UploadInfo
 }
 
 func (s *DocumentService) Create(ctx context.Context, in CreateInput) (*domain.Document, error) {
@@ -189,6 +192,16 @@ func (s *DocumentService) Create(ctx context.Context, in CreateInput) (*domain.D
 	}
 	if !cat.AllowedRoles.Contains(actor.Role.Key) {
 		return nil, apperr.Forbidden("Kategori ini tidak diizinkan untuk peran Anda.")
+	}
+	customCategory, err := ResolveCustomCategory(cat, in.CustomCategory)
+	if err != nil {
+		return nil, err
+	}
+
+	// Aturan bisnis: arsip mahasiswa wajib publik dan selalu melalui verifikasi BAAK,
+	// agar repositori fakultas tidak dipakai sebagai penyimpanan pribadi.
+	if actor.Role.Key == domain.RoleMahasiswa {
+		in.Public = true
 	}
 
 	privileged := actor.Role.Key == domain.RoleSuperAdmin || actor.Role.Key == domain.RoleBaak
@@ -283,6 +296,7 @@ func (s *DocumentService) Create(ctx context.Context, in CreateInput) (*domain.D
 		SizeKB:             uint(max64(1, (in.Upload.SizeBytes+1023)/1024)),
 		StoragePath:        path,
 		CategoryID:         cat.ID,
+		CustomCategory:     customCategory,
 		ProdiID:            prodiID,
 		UploaderID:         actor.ID,
 		OwnerID:            owner.ID,
@@ -292,7 +306,7 @@ func (s *DocumentService) Create(ctx context.Context, in CreateInput) (*domain.D
 		ArchivedAt:         &archived,
 	}
 
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Omit(clause.Associations).Create(&doc).Error; err != nil {
 			return err
 		}
@@ -322,9 +336,32 @@ func max64(a, b int64) int64 {
 }
 
 type UpdateMetaInput struct {
-	Title       *string
-	Description *string
-	CategoryID  *uint
+	Title          *string
+	Description    *string
+	CategoryID     *uint
+	CustomCategory *string
+}
+
+// MaxCustomCategoryLen: panjang maksimal jenis berkas yang diketik sendiri (kolom VARCHAR(100)).
+const MaxCustomCategoryLen = 100
+
+// ResolveCustomCategory memvalidasi jenis berkas kustom terhadap kategori terpilih.
+// Kategori "Lainnya" (AllowsCustom) mewajibkan isian; kategori lain mengabaikannya (nil).
+func ResolveCustomCategory(cat domain.Category, raw *string) (*string, error) {
+	if !cat.AllowsCustom {
+		return nil, nil
+	}
+	if raw == nil {
+		return nil, apperr.FieldError("custom_category", "Tuliskan jenis berkas untuk kategori Lainnya.")
+	}
+	v := strings.Join(strings.Fields(*raw), " ")
+	if v == "" {
+		return nil, apperr.FieldError("custom_category", "Tuliskan jenis berkas untuk kategori Lainnya.")
+	}
+	if utf8.RuneCountInString(v) > MaxCustomCategoryLen {
+		return nil, apperr.FieldError("custom_category", "Jenis berkas maksimal 100 karakter.")
+	}
+	return &v, nil
 }
 
 func (s *DocumentService) UpdateMeta(ctx context.Context, actor *domain.User, d *domain.Document, in UpdateMetaInput) (*domain.Document, error) {
@@ -351,6 +388,24 @@ func (s *DocumentService) UpdateMeta(ctx context.Context, actor *domain.User, d 
 			return nil, apperr.FieldError("category_id", "Kategori tidak sesuai dengan peran pengunggah berkas.")
 		}
 		updates["category_id"] = cat.ID
+		raw := in.CustomCategory
+		if raw == nil && cat.ID == d.CategoryID {
+			raw = d.CustomCategory
+		}
+		custom, err := ResolveCustomCategory(cat, raw)
+		if err != nil {
+			return nil, err
+		}
+		updates["custom_category"] = custom
+	} else if in.CustomCategory != nil {
+		if !d.Category.AllowsCustom {
+			return nil, apperr.FieldError("custom_category", "Jenis berkas kustom hanya berlaku untuk kategori Lainnya.")
+		}
+		custom, err := ResolveCustomCategory(d.Category, in.CustomCategory)
+		if err != nil {
+			return nil, err
+		}
+		updates["custom_category"] = custom
 	}
 	if len(updates) == 0 {
 		return nil, apperr.FieldError("body", "Tidak ada perubahan yang dikirim.")
@@ -372,14 +427,23 @@ func (s *DocumentService) UpdateMeta(ctx context.Context, actor *domain.User, d 
 	return s.Get(ctx, d.ID)
 }
 
+// ErrStudentMustBePublic dikembalikan bila mahasiswa mencoba menjadikan berkasnya privat.
+func ErrStudentMustBePublic() error {
+	return apperr.Forbidden("Berkas mahasiswa wajib berstatus publik dan tidak dapat diubah menjadi privat.")
+}
+
 func (s *DocumentService) ChangeVisibility(ctx context.Context, actor *domain.User, id uint, target string) (*domain.Document, error) {
+	if target == "private" && actor.Role.Key == domain.RoleMahasiswa {
+		return nil, ErrStudentMustBePublic()
+	}
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var doc domain.Document
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&doc, id).Error; err != nil {
 			return err
 		}
 		if target == "public" {
-			if doc.Visibility == "public" {
+			resubmit := doc.VerificationStatus != nil && *doc.VerificationStatus == "rejected"
+			if doc.Visibility == "public" && !resubmit {
 				return apperr.Conflict("Berkas sudah berstatus publik.")
 			}
 			pending := "pending"

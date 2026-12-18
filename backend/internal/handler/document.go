@@ -27,19 +27,21 @@ func NewDocumentHandler(svc *service.DocumentService, cfg config.Config) *Docume
 }
 
 type createDocumentForm struct {
-	Title         string `form:"title" binding:"required,max=255"`
-	Description   string `form:"description" binding:"omitempty,max=2000"`
-	CategoryID    uint   `form:"category_id" binding:"required,gt=0"`
-	Visibility    string `form:"visibility" binding:"omitempty,oneof=private public"`
-	ProdiID       *uint  `form:"prodi_id" binding:"omitempty,gt=0"`
-	SubjectUserID *uint  `form:"subject_user_id" binding:"omitempty,gt=0"`
-	ArchivedAt    string `form:"archived_at"`
+	Title          string `form:"title" binding:"required,max=255"`
+	Description    string `form:"description" binding:"omitempty,max=2000"`
+	CategoryID     uint   `form:"category_id" binding:"required,gt=0"`
+	CustomCategory string `form:"custom_category" binding:"omitempty,max=400"`
+	Visibility     string `form:"visibility" binding:"omitempty,oneof=private public"`
+	ProdiID        *uint  `form:"prodi_id" binding:"omitempty,gt=0"`
+	SubjectUserID  *uint  `form:"subject_user_id" binding:"omitempty,gt=0"`
+	ArchivedAt     string `form:"archived_at"`
 }
 
 type updateDocumentRequest struct {
-	Title       *string `json:"title" binding:"omitempty,min=1,max=255"`
-	Description *string `json:"description" binding:"omitempty,max=2000"`
-	CategoryID  *uint   `json:"category_id" binding:"omitempty,gt=0"`
+	Title          *string `json:"title" binding:"omitempty,min=1,max=255"`
+	Description    *string `json:"description" binding:"omitempty,max=2000"`
+	CategoryID     *uint   `json:"category_id" binding:"omitempty,gt=0"`
+	CustomCategory *string `json:"custom_category" binding:"omitempty,max=400"`
 }
 
 type visibilityRequest struct {
@@ -129,15 +131,16 @@ func (h *DocumentHandler) Store(c *gin.Context) error {
 	}
 
 	doc, err := h.svc.Create(c.Request.Context(), service.CreateInput{
-		Actor:         middleware.CurrentUser(c),
-		Title:         form.Title,
-		Description:   desc,
-		CategoryID:    form.CategoryID,
-		Public:        form.Visibility == "public",
-		ProdiID:       form.ProdiID,
-		SubjectUserID: form.SubjectUserID,
-		ArchivedAt:    archived,
-		Upload:        up,
+		Actor:          middleware.CurrentUser(c),
+		Title:          form.Title,
+		Description:    desc,
+		CategoryID:     form.CategoryID,
+		CustomCategory: &form.CustomCategory,
+		Public:         form.Visibility == "public",
+		ProdiID:        form.ProdiID,
+		SubjectUserID:  form.SubjectUserID,
+		ArchivedAt:     archived,
+		Upload:         up,
 	})
 	if err != nil {
 		return err
@@ -171,11 +174,23 @@ func (h *DocumentHandler) Download(c *gin.Context) error {
 	}
 	defer rc.Close()
 
-	c.Header("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": doc.OriginalName}))
+	c.Header("Content-Disposition", mime.FormatMediaType(dispositionFor(c.Query("mode"), doc.Extension), map[string]string{"filename": doc.OriginalName}))
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("Cache-Control", "private, no-store")
 	c.DataFromReader(http.StatusOK, size, doc.MimeType, rc, nil)
 	return nil
+}
+
+// previewableExt: jenis berkas yang aman ditampilkan inline di peramban.
+var previewableExt = map[string]bool{"pdf": true, "png": true, "jpg": true}
+
+// dispositionFor mengembalikan "inline" untuk ?mode=preview pada berkas yang dapat
+// dipratinjau, selain itu "attachment" agar peramban mengunduhnya.
+func dispositionFor(mode, ext string) string {
+	if mode == "preview" && previewableExt[ext] {
+		return "inline"
+	}
+	return "attachment"
 }
 
 func (h *DocumentHandler) Update(c *gin.Context) error {
@@ -196,7 +211,7 @@ func (h *DocumentHandler) Update(c *gin.Context) error {
 		return apperr.Forbidden("")
 	}
 	updated, err := h.svc.UpdateMeta(c.Request.Context(), user, doc,
-		service.UpdateMetaInput{Title: req.Title, Description: req.Description, CategoryID: req.CategoryID})
+		service.UpdateMetaInput{Title: req.Title, Description: req.Description, CategoryID: req.CategoryID, CustomCategory: req.CustomCategory})
 	if err != nil {
 		return err
 	}
@@ -220,6 +235,9 @@ func (h *DocumentHandler) UpdateVisibility(c *gin.Context) error {
 	user := middleware.CurrentUser(c)
 	if !service.CanChangeVisibility(user, doc) {
 		return apperr.Forbidden("")
+	}
+	if user.Role.Key == domain.RoleMahasiswa && req.Visibility == "private" {
+		return service.ErrStudentMustBePublic()
 	}
 	updated, err := h.svc.ChangeVisibility(c.Request.Context(), user, id, req.Visibility)
 	if err != nil {

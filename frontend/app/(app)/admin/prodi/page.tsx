@@ -1,30 +1,29 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import {
-  GraduationCap,
-  Edit2,
-  Building,
-  CheckCircle,
-  AlertCircle,
-  Users,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Edit2 } from "lucide-react";
 import { api } from "@/lib/api";
+import { errMessage } from "@/lib/format";
+import PageHeader from "@/components/ui/PageHeader";
+import EmptyState from "@/components/ui/EmptyState";
+import Modal from "@/components/ui/Modal";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 
 interface Prodi {
   id: number;
   name: string;
   code: string;
+  is_active: boolean;
 }
 
 export default function ProdiManagementPage() {
   const [prodis, setProdis] = useState<Prodi[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Edit Modal
   const [editTarget, setEditTarget] = useState<Prodi | null>(null);
   const [name, setName] = useState("");
-  const [code, setCode] = useState("");
+  const [isActive, setIsActive] = useState(true);
   const [formLoading, setFormLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -34,7 +33,7 @@ export default function ProdiManagementPage() {
       const res = await api.get<Prodi[]>("/api/v1/users/prodi");
       setProdis(res.data || []);
     } catch (err) {
-      console.error("Gagal memuat prodi:", err);
+      toast.error("Gagal memuat program studi", { description: errMessage(err) });
     } finally {
       setLoading(false);
     }
@@ -44,28 +43,26 @@ export default function ProdiManagementPage() {
     fetchProdis();
   }, []);
 
-  const openEditModal = (p: Prodi) => {
+  const openEdit = (p: Prodi) => {
     setEditTarget(p);
     setName(p.name);
-    setCode(p.code);
+    setIsActive(p.is_active);
     setFormError(null);
   };
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editTarget) return;
-
     setFormLoading(true);
     setFormError(null);
     try {
-      await api.put(`/api/v1/users/prodi/${editTarget.id}`, {
-        name: name.trim(),
-        code: code.trim().toUpperCase(),
-      });
+      // API hanya menerima name dan is_active; kode prodi bersifat tetap.
+      await api.put(`/api/v1/users/prodi/${editTarget.id}`, { name: name.trim(), is_active: isActive });
+      toast.success("Program studi diperbarui", { description: `${editTarget.code} — ${name.trim()}` });
       setEditTarget(null);
       fetchProdis();
-    } catch (err: any) {
-      setFormError(err.message || "Gagal memperbarui data Program Studi.");
+    } catch (err) {
+      setFormError(errMessage(err, "Gagal memperbarui program studi."));
     } finally {
       setFormLoading(false);
     }
@@ -73,129 +70,77 @@ export default function ProdiManagementPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h2 className="text-2xl font-bold text-slate-900 tracking-tight">Program Studi FITE</h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Daftar program studi resmi di bawah naungan Fakultas Informatika & Teknik Elektro
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Super Admin"
+        title="Program studi"
+        description="Program studi di Fakultas Informatika dan Teknik Elektro. Prodi nonaktif tidak dapat dipilih saat unggah atau impor."
+      />
 
-      {/* Grid Cards of Prodi */}
-      {loading ? (
-        <div className="p-16 text-center">
-          <div className="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm font-medium text-slate-500">Memuat program studi...</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {prodis.map((p) => (
-            <div
-              key={p.id}
-              className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm flex flex-col justify-between"
-            >
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <div className="w-12 h-12 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-base">
-                    {p.code}
-                  </div>
-                  <button
-                    onClick={() => openEditModal(p)}
-                    className="p-2 text-slate-400 hover:text-indigo-600 hover:bg-slate-50 rounded-lg transition-colors"
-                    title="Ubah Nama/Kode"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                </div>
-
-                <h3 className="text-lg font-bold text-slate-900">{p.name}</h3>
-                <p className="text-xs font-mono text-indigo-600 font-semibold mt-0.5">Kode: {p.code}</p>
-
-                <div className="mt-4 pt-4 border-t border-slate-100 space-y-2 text-xs text-slate-500">
-                  <div className="flex justify-between">
-                    <span>Jenjang:</span>
-                    <span className="font-semibold text-slate-800">Sarjana (S1)</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span>Fakultas:</span>
-                    <span className="font-semibold text-slate-800">Fakultas Informatika & Elektro</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-6 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1 text-emerald-600 font-medium">
-                  <CheckCircle className="w-3.5 h-3.5" /> Terdaftar Aktif
+      <section className="surface overflow-hidden">
+        {loading ? (
+          <TableSkeleton rows={3} cols={3} />
+        ) : prodis.length === 0 ? (
+          <EmptyState variant="folder" title="Belum ada program studi" description="Data prodi diisi melalui migrasi awal basis data." />
+        ) : (
+          <ul className="divide-y divide-slate-200">
+            {prodis.map((p) => (
+              <li key={p.id} className="group flex items-center gap-4 px-5 py-4">
+                <span className="flex h-10 w-12 items-center justify-center rounded-md bg-navy-50 font-mono text-sm font-medium text-navy">
+                  {p.code}
                 </span>
-                <span className="text-slate-400 font-mono">ID: #{p.id}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Edit Modal */}
-      {editTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 animate-in fade-in zoom-in-95 duration-150">
-            <h3 className="text-lg font-bold text-slate-900">Ubah Program Studi</h3>
-            <p className="text-xs text-slate-500 mt-0.5">Perbarui nama atau singkatan kode program studi.</p>
-
-            {formError && (
-              <div className="mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                <span>{formError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleUpdate} className="mt-4 space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Nama Program Studi <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-200"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Kode Prodi (Singkatan) <span className="text-red-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm font-mono focus:ring-2 focus:ring-indigo-200 uppercase"
-                  required
-                />
-              </div>
-
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setEditTarget(null)}
-                  disabled={formLoading}
-                  className="px-4 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                >
-                  Batal
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium text-slate-900">{p.name}</p>
+                  <p className="text-xs text-slate-500">Kode {p.code}</p>
+                </div>
+                {p.is_active ? (
+                  <span className="badge bg-emerald-50 text-emerald-700">Aktif</span>
+                ) : (
+                  <span className="badge bg-slate-100 text-slate-500">Nonaktif</span>
+                )}
+                <button className="btn-icon" onClick={() => openEdit(p)} aria-label={`Ubah ${p.name}`} title="Ubah">
+                  <Edit2 className="h-4 w-4" />
                 </button>
-                <button
-                  type="submit"
-                  disabled={formLoading}
-                  className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold flex items-center gap-2"
-                >
-                  {formLoading ? "Menyimpan..." : "Simpan Perubahan"}
-                </button>
-              </div>
-            </form>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <Modal
+        open={!!editTarget}
+        onClose={() => !formLoading && setEditTarget(null)}
+        title="Ubah program studi"
+        description={editTarget ? `Kode ${editTarget.code}` : undefined}
+        size="sm"
+        dismissible={!formLoading}
+        footer={
+          <>
+            <button className="btn-secondary" onClick={() => setEditTarget(null)} disabled={formLoading}>
+              Batal
+            </button>
+            <button type="submit" form="prodi-form" className="btn-primary" disabled={formLoading}>
+              {formLoading ? "Menyimpan…" : "Simpan"}
+            </button>
+          </>
+        }
+      >
+        <form id="prodi-form" onSubmit={handleUpdate} className="space-y-4">
+          {formError && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+          <div>
+            <label className="field-label" htmlFor="pr-name">
+              Nama program studi
+            </label>
+            <input id="pr-name" className="input" value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} />
           </div>
-        </div>
-      )}
+          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+            <input type="checkbox" className="mt-0.5 accent-accent-600" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+            <span>
+              <span className="font-medium text-slate-900">Aktif</span>
+              <span className="block text-xs text-slate-500">Prodi nonaktif tidak muncul pada pilihan unggah dan ditolak saat impor CSV.</span>
+            </span>
+          </label>
+        </form>
+      </Modal>
     </div>
   );
 }

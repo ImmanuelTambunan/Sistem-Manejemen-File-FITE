@@ -106,7 +106,16 @@ func (s *VerificationService) Decide(ctx context.Context, actor *domain.User, id
 			return err
 		}
 
-		docUpdate := map[string]any{"visibility": "private", "verification_status": "rejected"}
+		rejectedVisibility := "private"
+		var uploader domain.User
+		if err := tx.Unscoped().Preload("Role").First(&uploader, doc.UploaderID).Error; err != nil {
+			return err
+		}
+		if uploader.Role.Key == domain.RoleMahasiswa {
+			// berkas mahasiswa tetap publik; status rejected membuatnya hanya terlihat pemilik, BAAK, dan SA
+			rejectedVisibility = "public"
+		}
+		docUpdate := map[string]any{"visibility": rejectedVisibility, "verification_status": "rejected"}
 		title, body := "Berkas Anda ditolak", `"`+doc.Title+`" ditolak. Alasan: `+reason
 		if status == "approved" {
 			docUpdate = map[string]any{"visibility": "public", "verification_status": "approved"}

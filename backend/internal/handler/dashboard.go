@@ -80,7 +80,8 @@ func (h *DashboardHandler) Summary(c *gin.Context) error {
 		var prodiDocs, dosenDocs, mhsDocs, myDocs int64
 		if user.ProdiID != nil {
 			h.db.WithContext(ctx).Model(&domain.Document{}).Where("prodi_id = ?", *user.ProdiID).Count(&prodiDocs)
-			h.db.WithContext(ctx).Model(&domain.Document{}).Where("prodi_id = ? AND owner_role = ?", *user.ProdiID, domain.RoleMahasiswa).Count(&mhsDocs)
+			// hanya berkas mahasiswa yang boleh dilihat (pending/ditolak tidak terhitung)
+			base.Session(&gorm.Session{}).Where("documents.prodi_id = ? AND documents.owner_role = ?", *user.ProdiID, domain.RoleMahasiswa).Count(&mhsDocs)
 		}
 		h.db.WithContext(ctx).Model(&domain.Document{}).Where("owner_role = ?", domain.RoleDosen).Count(&dosenDocs)
 		h.db.WithContext(ctx).Model(&domain.Document{}).Where("owner_id = ?", user.ID).Count(&myDocs)
@@ -94,7 +95,7 @@ func (h *DashboardHandler) Summary(c *gin.Context) error {
 		var myDocs, mhsDocs, pendingDocs int64
 		h.db.WithContext(ctx).Model(&domain.Document{}).Where("owner_id = ?", user.ID).Count(&myDocs)
 		if user.ProdiID != nil {
-			h.db.WithContext(ctx).Model(&domain.Document{}).Where("prodi_id = ? AND owner_role = ?", *user.ProdiID, domain.RoleMahasiswa).Count(&mhsDocs)
+			base.Session(&gorm.Session{}).Where("documents.prodi_id = ? AND documents.owner_role = ?", *user.ProdiID, domain.RoleMahasiswa).Count(&mhsDocs)
 		}
 		h.db.WithContext(ctx).Model(&domain.Document{}).Where("owner_id = ? AND (verification_status = 'pending' OR verification_status = 'rejected')", user.ID).Count(&pendingDocs)
 

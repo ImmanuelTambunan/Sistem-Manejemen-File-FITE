@@ -1,7 +1,10 @@
 package handler
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -9,6 +12,7 @@ import (
 	"fite-arsip-api/internal/domain"
 	"fite-arsip-api/internal/httpx"
 	"fite-arsip-api/internal/middleware"
+	"fite-arsip-api/internal/service"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
@@ -261,6 +265,52 @@ func (h *UserHandler) Store(c *gin.Context) error {
 
 	_ = h.db.WithContext(c.Request.Context()).Preload("Role").Preload("Prodi").First(&user, user.ID)
 	httpx.OK(c, http.StatusCreated, "Pengguna dibuat", toUserResponse(&user))
+	return nil
+}
+
+// ImportCSV: POST /admin/users/import (multipart, field "file") khusus Super Admin.
+func (h *UserHandler) ImportCSV(c *gin.Context) error {
+	if c.ContentType() != "multipart/form-data" {
+		return apperr.UnsupportedMedia("Gunakan multipart/form-data dengan field file berisi .csv.")
+	}
+	fh, err := c.FormFile("file")
+	if errors.Is(err, http.ErrMissingFile) {
+		return apperr.FieldError("file", "Berkas CSV wajib dilampirkan.")
+	}
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(filepath.Ext(fh.Filename), ".csv") {
+		return apperr.FieldError("file", "Berkas harus berformat .csv.")
+	}
+	f, err := fh.Open()
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	res, err := service.ImportUsersCSV(c.Request.Context(), h.db, f)
+	if err != nil {
+		return err
+	}
+	actor := middleware.CurrentUser(c)
+	_ = h.db.WithContext(c.Request.Context()).Create(&domain.StorageLog{
+		UserID: &actor.ID, Action: "user_import",
+		Meta: domain.JSONMap{"imported": res.Imported, "failed": res.Failed, "total_rows": res.TotalRows},
+	}).Error
+
+	msg := fmt.Sprintf("Impor selesai: %d berhasil, %d gagal.", res.Imported, res.Failed)
+	httpx.OK(c, http.StatusOK, msg, res)
+	return nil
+}
+
+// ImportTemplate: GET /admin/users/import/template mengunduh contoh CSV.
+func (h *UserHandler) ImportTemplate(c *gin.Context) error {
+	body := strings.Join(service.ImportColumns, ",") + "\n" +
+		"11S22001,Contoh Mahasiswa,contoh.mahasiswa@del.ac.id,mahasiswa,IF\n" +
+		"198701012015041001,Contoh Dosen,contoh.dosen@del.ac.id,dosen,SI\n"
+	c.Header("Content-Disposition", `attachment; filename="template-import-pengguna.csv"`)
+	c.Data(http.StatusOK, "text/csv; charset=utf-8", []byte(body))
 	return nil
 }
 

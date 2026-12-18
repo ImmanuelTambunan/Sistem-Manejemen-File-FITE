@@ -20,24 +20,23 @@ import {
   LogOut,
   Menu,
   X,
-  ShieldCheck,
   ShieldAlert,
+  MoreHorizontal,
   Activity,
-  Loader2,
-  ChevronDown,
 } from "lucide-react";
+import { timeAgo } from "@/lib/format";
 
 const ICON_MAP: Record<string, React.ReactNode> = {
-  LayoutDashboard: <LayoutDashboard className="w-5 h-5" />,
-  FolderArchive: <FolderArchive className="w-5 h-5" />,
-  Globe: <Globe className="w-5 h-5" />,
-  CheckSquare: <CheckSquare className="w-5 h-5" />,
-  Bell: <Bell className="w-5 h-5" />,
-  Users: <Users className="w-5 h-5" />,
-  Tag: <Tag className="w-5 h-5" />,
-  GraduationCap: <GraduationCap className="w-5 h-5" />,
-  HardDrive: <HardDrive className="w-5 h-5" />,
-  User: <User className="w-5 h-5" />,
+  LayoutDashboard: <LayoutDashboard className="h-[18px] w-[18px]" />,
+  FolderArchive: <FolderArchive className="h-[18px] w-[18px]" />,
+  Globe: <Globe className="h-[18px] w-[18px]" />,
+  CheckSquare: <CheckSquare className="h-[18px] w-[18px]" />,
+  Bell: <Bell className="h-[18px] w-[18px]" />,
+  Users: <Users className="h-[18px] w-[18px]" />,
+  Tag: <Tag className="h-[18px] w-[18px]" />,
+  GraduationCap: <GraduationCap className="h-[18px] w-[18px]" />,
+  HardDrive: <HardDrive className="h-[18px] w-[18px]" />,
+  User: <User className="h-[18px] w-[18px]" />,
 };
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -84,10 +83,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-center">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto mb-2" />
-          <p className="text-sm text-slate-500">Memuat sesi pengguna...</p>
+      <div className="flex min-h-screen bg-canvas">
+        <div className="hidden w-64 shrink-0 bg-navy lg:block" />
+        <div className="flex-1 space-y-6 p-8">
+          <div className="skeleton h-6 w-48" />
+          <div className="skeleton h-4 w-72" />
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <div key={i} className="skeleton h-24 rounded-xl" />
+            ))}
+          </div>
+          <div className="skeleton h-64 rounded-xl" />
         </div>
       </div>
     );
@@ -97,59 +103,52 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return null;
   }
 
-  // Check RBAC permission for current route
   const isAuthorized = hasAccess(user.role as Role, pathname);
+  const initials = user.name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase())
+    .join("");
+  const idNumber = user.nim || user.nip;
+  const isVerifier = user.role === "baak" || user.role === "super_admin";
+  const bottomItems = [
+    { href: "/dashboard", iconName: "LayoutDashboard", short: "Beranda" },
+    { href: "/berkas", iconName: "FolderArchive", short: "Berkas" },
+    { href: "/publik", iconName: "Globe", short: "Publik" },
+    isVerifier
+      ? { href: "/verifikasi", iconName: "CheckSquare", short: "Verifikasi" }
+      : { href: "/notifikasi", iconName: "Bell", short: "Notifikasi" },
+  ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
-      {/* Mobile Sidebar Backdrop */}
+    <div className="flex min-h-screen bg-canvas">
       {sidebarOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm lg:hidden"
-          onClick={() => setSidebarOpen(false)}
-        />
+        <div className="fixed inset-0 z-40 animate-overlay-in bg-navy-950/50 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:sticky top-0 left-0 z-50 h-screen w-64 bg-slate-900 text-slate-200 flex flex-col transition-transform duration-300 ${
+        className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col bg-navy text-slate-300 transition-transform duration-300 ease-smooth lg:sticky ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
         }`}
       >
-        <div className="p-5 flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 bg-blue-600 text-white rounded-xl flex items-center justify-center font-bold">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <span className="font-bold text-base text-white tracking-tight">SIFITE Arsip</span>
-              <span className="block text-[10px] text-slate-400 uppercase tracking-widest font-semibold">
-                FITE DEL
-              </span>
-            </div>
-          </div>
-          <button
-            onClick={() => setSidebarOpen(false)}
-            className="lg:hidden text-slate-400 hover:text-white"
-          >
-            <X className="w-5 h-5" />
+        <div className="flex h-16 items-center justify-between px-5">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-white font-heading text-sm font-extrabold text-navy">
+              FI
+            </span>
+            <span className="leading-tight">
+              <span className="block font-heading text-[15px] font-bold text-white">SIFITE</span>
+              <span className="block text-[12.5px] text-navy-200">Arsip Digital FITE IT Del</span>
+            </span>
+          </Link>
+          <button onClick={() => setSidebarOpen(false)} className="text-navy-200 hover:text-white lg:hidden" aria-label="Tutup menu">
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* User Role Card in Sidebar */}
-        <div className="p-4 mx-3 my-3 bg-slate-800/80 rounded-xl border border-slate-700/60">
-          <p className="text-xs font-semibold text-white truncate">{user.name}</p>
-          <div className="flex items-center gap-1.5 mt-1">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
-            <span className="text-[11px] text-slate-300 font-medium">{user.role_label}</span>
-          </div>
-          {user.prodi && (
-            <p className="text-[10px] text-slate-400 mt-0.5 truncate">{user.prodi.name}</p>
-          )}
-        </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
+        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-4">
           {MENU_ITEMS.filter((item) => item.roles.includes(user.role as Role)).map((item) => {
             const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
             return (
@@ -157,17 +156,16 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 key={item.href}
                 href={item.href}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${
-                  active
-                    ? "bg-blue-600 text-white shadow-sm"
-                    : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+                className={`relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] transition-colors ${
+                  active ? "bg-white/10 font-medium text-white" : "text-navy-100/80 hover:bg-white/5 hover:text-white"
                 }`}
               >
-                {ICON_MAP[item.iconName] || <FolderArchive className="w-5 h-5" />}
+                {active && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r bg-accent-400" />}
+                <span className={active ? "text-accent-300" : ""}>{ICON_MAP[item.iconName] || <FolderArchive className="h-[18px] w-[18px]" />}</span>
                 <span className="truncate">{item.title}</span>
                 {item.href === "/notifikasi" && unreadCount > 0 && (
-                  <span className="ml-auto px-2 py-0.5 text-xs font-bold rounded-full bg-red-500 text-white">
-                    {unreadCount}
+                  <span className="ml-auto rounded-full bg-accent-500 px-1.5 py-px font-mono text-[12.5px] font-medium text-white">
+                    {unreadCount > 99 ? "99+" : unreadCount}
                   </span>
                 )}
               </Link>
@@ -175,131 +173,158 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        {/* Status & Logout Bottom */}
-        <div className="p-3 border-t border-slate-800 space-y-1">
-          <Link
-            href="/status"
-            className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 transition-colors"
-          >
-            <Activity className="w-4 h-4 text-emerald-400" />
-            <span>Status Sistem</span>
+        <div className="border-t border-white/10 p-3">
+          <div className="flex items-center gap-3 rounded-md px-2 py-2">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-navy-600 text-xs font-semibold text-white">
+              {initials}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-white">{user.name}</p>
+              <p className="truncate text-xs text-navy-200">
+                {user.role_label}
+                {user.prodi ? ` · ${user.prodi.code}` : ""}
+              </p>
+            </div>
+            <button
+              onClick={() => logout()}
+              className="rounded-md p-1.5 text-navy-200 transition-colors hover:bg-white/10 hover:text-white"
+              title="Keluar"
+              aria-label="Keluar"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+          <Link href="/status" className="mt-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-navy-200 hover:text-white">
+            <Activity className="h-3.5 w-3.5 text-emerald-400" /> Status sistem
           </Link>
-          <button
-            onClick={() => logout()}
-            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors"
-          >
-            <LogOut className="w-5 h-5" />
-            <span>Keluar Akun</span>
-          </button>
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Navbar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 flex items-center justify-between">
+      {/* Main */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-slate-200 bg-canvas/90 px-4 backdrop-blur sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100"
-            >
-              <Menu className="w-5 h-5" />
+            <button onClick={() => setSidebarOpen(true)} className="btn-icon lg:hidden" aria-label="Buka menu">
+              <Menu className="h-5 w-5" />
             </button>
-            <h2 className="text-base font-semibold text-slate-800 hidden sm:block">
-              Sistem Informasi Arsip Berkas Digital
-            </h2>
+            <p className="hidden text-sm text-slate-500 sm:block">
+              Fakultas Informatika dan Teknik Elektro
+            </p>
           </div>
 
-          <div className="flex items-center gap-4">
-            {/* Notification Bell Dropdown */}
+          <div className="flex items-center gap-2">
+            {idNumber && <span className="data-mono hidden rounded bg-slate-100 px-2 py-1 md:inline">{idNumber}</span>}
             <div className="relative">
               <button
                 onClick={() => setNotifDropdownOpen(!notifDropdownOpen)}
-                className="relative p-2 rounded-xl text-slate-600 hover:bg-slate-100 transition-colors"
+                className="btn-icon relative h-9 w-9"
+                aria-label="Notifikasi"
               >
-                <Bell className="w-5 h-5" />
+                <Bell className="h-[18px] w-[18px]" />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 bg-red-500 rounded-full ring-2 ring-white"></span>
+                  <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-accent-500 ring-2 ring-canvas" />
                 )}
               </button>
 
               {notifDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl shadow-xl border border-slate-200 py-2 z-50 animate-in fade-in zoom-in-95 duration-100">
-                  <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between">
-                    <span className="font-semibold text-xs text-slate-800">Notifikasi Terbaru</span>
-                    <Link
-                      href="/notifikasi"
-                      onClick={() => setNotifDropdownOpen(false)}
-                      className="text-xs text-blue-600 hover:underline"
-                    >
-                      Lihat Semua
-                    </Link>
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setNotifDropdownOpen(false)} aria-hidden />
+                  <div className="absolute right-0 z-50 mt-2 w-[min(22rem,calc(100vw-2rem))] animate-pop-in overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+                    <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
+                      <span className="text-sm font-semibold text-navy">Notifikasi</span>
+                      <Link
+                        href="/notifikasi"
+                        onClick={() => setNotifDropdownOpen(false)}
+                        className="text-xs font-medium text-accent-700 hover:underline"
+                      >
+                        Lihat semua
+                      </Link>
+                    </div>
+                    <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                      {recentNotifs.length === 0 ? (
+                        <p className="px-4 py-8 text-center text-sm text-slate-400">Belum ada notifikasi.</p>
+                      ) : (
+                        recentNotifs.map((n) => (
+                          <div key={n.id} className="flex gap-3 px-4 py-3 text-sm">
+                            <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${n.is_read ? "bg-transparent" : "bg-accent-500"}`} />
+                            <div className="min-w-0">
+                              <p className={`truncate ${n.is_read ? "text-slate-600" : "font-medium text-slate-900"}`}>{n.title}</p>
+                              <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{n.message}</p>
+                              <span className="data-mono mt-1 block text-[12.5px]">{timeAgo(n.created_at)}</span>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
-
-                  <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
-                    {recentNotifs.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-slate-400">
-                        Tidak ada notifikasi baru
-                      </div>
-                    ) : (
-                      recentNotifs.map((n) => (
-                        <div
-                          key={n.id}
-                          className={`p-3 text-xs hover:bg-slate-50 transition-colors ${
-                            !n.is_read ? "bg-blue-50/50 font-medium" : "text-slate-600"
-                          }`}
-                        >
-                          <p className="font-semibold text-slate-900">{n.title}</p>
-                          <p className="text-slate-600 mt-0.5 line-clamp-2">{n.message}</p>
-                          <span className="text-[10px] text-slate-400 mt-1 block">
-                            {new Date(n.created_at).toLocaleString("id-ID")}
-                          </span>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </div>
+                </>
               )}
             </div>
-
-            {/* Profile Dropdown Shortcut */}
-            <Link
-              href="/profil"
-              className="flex items-center gap-2 p-1.5 pr-3 rounded-xl hover:bg-slate-100 transition-colors"
-            >
-              <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs">
-                {user.name.charAt(0)}
-              </div>
-              <div className="hidden md:block text-left text-xs">
-                <p className="font-semibold text-slate-800 leading-tight">{user.name}</p>
-                <p className="text-slate-400 text-[10px]">{user.role_label}</p>
-              </div>
+            <Link href="/profil" className="flex h-9 w-9 items-center justify-center rounded-full bg-navy text-xs font-semibold text-white lg:hidden">
+              {initials}
             </Link>
           </div>
         </header>
 
-        {/* Content Body */}
-        <main className="flex-1 p-4 sm:p-6 md:p-8 max-w-7xl w-full mx-auto">
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pb-28 pt-5 sm:px-6 lg:px-8 lg:py-8">
           {!isAuthorized ? (
-            <div className="p-8 bg-white rounded-3xl border border-red-200 text-center shadow-sm">
-              <div className="w-16 h-16 bg-red-50 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4">
-                <ShieldAlert className="w-8 h-8" />
+            <div className="mx-auto max-w-md py-16 text-center">
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-red-600">
+                <ShieldAlert className="h-6 w-6" />
               </div>
-              <h3 className="text-xl font-bold text-slate-900 mb-2">Akses Ditolak (403 Forbidden)</h3>
-              <p className="text-slate-600 text-sm max-w-md mx-auto mb-6">
-                Peran Anda ({user.role_label}) tidak memiliki wewenang untuk membuka modul halaman ini.
+              <h1 className="text-xl font-semibold">Akses ditolak</h1>
+              <p className="mt-2 text-sm text-slate-500">
+                Peran Anda ({user.role_label}) tidak memiliki wewenang membuka halaman ini.
               </p>
-              <Link
-                href="/dashboard"
-                className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm transition-colors shadow-sm"
-              >
+              <Link href="/dashboard" className="btn-primary mt-6">
                 Kembali ke Dashboard
               </Link>
             </div>
           ) : (
-            children
+            <div key={pathname} className="animate-fade-in">
+              {children}
+            </div>
           )}
         </main>
+
+        {/* Navigasi bawah untuk ponsel */}
+        <nav
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
+          aria-label="Navigasi utama"
+        >
+          <div className="mx-auto grid max-w-md grid-cols-5">
+            {bottomItems.map((item) => {
+              const active = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href));
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`relative flex flex-col items-center gap-1 py-2.5 text-[11.5px] font-medium transition-colors ${
+                    active ? "text-accent-700" : "text-slate-500 active:text-navy"
+                  }`}
+                >
+                  {active && <span className="absolute top-0 h-[3px] w-8 rounded-b bg-accent-600" />}
+                  <span className="relative">
+                    {ICON_MAP[item.iconName]}
+                    {item.href === "/notifikasi" && unreadCount > 0 && (
+                      <span className="absolute -right-2 -top-1.5 min-w-[18px] rounded-full bg-accent-600 px-1 text-center font-mono text-[10.5px] leading-[18px] text-white">
+                        {unreadCount > 9 ? "9+" : unreadCount}
+                      </span>
+                    )}
+                  </span>
+                  {item.short}
+                </Link>
+              );
+            })}
+            <button
+              onClick={() => setSidebarOpen(true)}
+              className="flex flex-col items-center gap-1 py-2.5 text-[11.5px] font-medium text-slate-500 active:text-navy"
+            >
+              <MoreHorizontal className="h-[18px] w-[18px]" />
+              Lainnya
+            </button>
+          </div>
+        </nav>
       </div>
     </div>
   );

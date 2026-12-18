@@ -151,7 +151,7 @@ func TestDocumentService_LifecycleAndRBAC(t *testing.T) {
 	catTA := domain.Category{Name: "Proposal TA/PA", AllowedRoles: domain.StringList{domain.RoleMahasiswa, domain.RoleSuperAdmin}}
 	db.Create(&catTA)
 
-	// 1. Mahasiswa IF uploads a document (Private)
+	// 1. Mahasiswa IF uploads a document requesting Private -> forced Public + pending
 	pdfBytes := []byte("%PDF-1.4 Test Doc Content")
 	fh := createMultipartFileHeader(t, "proposal.pdf", pdfBytes)
 	up, err := service.InspectUpload(fh, 10<<20)
@@ -171,29 +171,29 @@ func TestDocumentService_LifecycleAndRBAC(t *testing.T) {
 		t.Fatalf("failed to create document: %v", err)
 	}
 
-	if doc.Visibility != "private" || doc.VerificationStatus != nil {
-		t.Errorf("expected default private doc without verification")
+	if doc.Visibility != "public" || doc.VerificationStatus == nil || *doc.VerificationStatus != "pending" {
+		t.Errorf("expected mahasiswa upload forced to public & pending")
+	}
+	var verCount int64
+	db.Model(&domain.Verification{}).Where("document_id = ? AND status = ?", doc.ID, "pending").Count(&verCount)
+	if verCount != 1 {
+		t.Errorf("expected verification queue entry for mahasiswa upload, got %d", verCount)
 	}
 
-	// 2. Test RBAC: Dosen IF can view Mhs IF document
-	canViewDosenIF, err := docSvc.CanView(ctx, dosenIF, doc)
-	if err != nil || !canViewDosenIF {
-		t.Errorf("Dosen IF should be able to view Mahasiswa IF document, got: %v", err)
+	// 2. RBAC: pending mahasiswa doc is hidden from Dosen IF until approved
+	if ok, _ := docSvc.CanView(ctx, dosenIF, doc); ok {
+		t.Errorf("Dosen IF should NOT view pending Mahasiswa document")
 	}
-
-	// Mahasiswa SI CANNOT view Mahasiswa IF document (Private)
-	canViewMhsSI, _ := docSvc.CanView(ctx, mhsSI, doc)
-	if canViewMhsSI {
+	if ok, _ := docSvc.CanView(ctx, mhsIF, doc); !ok {
+		t.Errorf("owner should view own pending document")
+	}
+	if ok, _ := docSvc.CanView(ctx, mhsSI, doc); ok {
 		t.Errorf("Mahasiswa SI should NOT be able to view Mahasiswa IF document")
 	}
 
-	// 3. Mahasiswa requests Public visibility -> status pending
-	docPub, err := docSvc.ChangeVisibility(ctx, mhsIF, doc.ID, "public")
-	if err != nil {
-		t.Fatalf("failed to change visibility to public: %v", err)
-	}
-	if docPub.Visibility != "public" || docPub.VerificationStatus == nil || *docPub.VerificationStatus != "pending" {
-		t.Errorf("expected visibility public & status pending")
+	// 3. Mahasiswa cannot switch the doc to private
+	if _, err := docSvc.ChangeVisibility(ctx, mhsIF, doc.ID, "private"); err == nil {
+		t.Errorf("expected mahasiswa change to private to be forbidden")
 	}
 
 	// Verify notification generated for BAAK & Super Admin
@@ -280,14 +280,29 @@ func TestDocumentService_VerificationRejectAndConflict(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get doc failed: %v", err)
 	}
-	if docReloaded.Visibility != "private" || docReloaded.VerificationStatus == nil || *docReloaded.VerificationStatus != "rejected" {
-		t.Errorf("expected doc reverted to private and rejected status")
+	// Berkas mahasiswa tetap publik namun berstatus rejected (tidak tampil di explorer publik)
+	if docReloaded.Visibility != "public" || docReloaded.VerificationStatus == nil || *docReloaded.VerificationStatus != "rejected" {
+		t.Errorf("expected mahasiswa doc to stay public with rejected status")
 	}
+	if _, total, _ := docSvc.List(ctx, baak, service.DocumentFilter{}, true); total != 0 {
+		t.Errorf("rejected doc must not appear in public explorer, got %d", total)
+	}
+
+	// Mahasiswa may resubmit a rejected document for verification
+	resub, err := docSvc.ChangeVisibility(ctx, mhs, doc.ID, "public")
+	if err != nil || resub.VerificationStatus == nil || *resub.VerificationStatus != "pending" {
+		t.Fatalf("expected resubmission to reopen pending verification, err=%v", err)
+	}
+	db.Where("document_id = ?", doc.ID).First(&ver)
 
 	// Check notification sent to uploader
 	var notif domain.Notification
 	if err := db.Where("user_id = ? AND type = ?", mhs.ID, "verification_rejected").First(&notif).Error; err != nil {
 		t.Errorf("expected rejection notification sent to user: %v", err)
+	}
+
+	if _, err := verSvc.Decide(ctx, baak, ver.ID, "approved", ""); err != nil {
+		t.Fatalf("approve resubmission failed: %v", err)
 	}
 
 	// 2. Concurrency Conflict: Deciding on already resolved verification must return Conflict

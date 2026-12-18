@@ -126,7 +126,7 @@ export default function SystemStatusPage() {
       status: healthStatus.status === "ok" ? "operational" : "outage",
       latencyMs: healthStatus.latencyMs,
       details: healthStatus.message,
-      icon: <Server className="w-5 h-5 text-indigo-600" />,
+      icon: <Server className="w-5 h-5 text-accent-600" />,
     },
     {
       name: "Database Cluster (MySQL 8.0)",
@@ -135,7 +135,7 @@ export default function SystemStatusPage() {
       status: readyStatus.status === "ok" ? "operational" : "outage",
       latencyMs: readyStatus.latencyMs,
       details: readyStatus.status === "ok" ? "Koneksi pool aktif & responsif" : readyStatus.message,
-      icon: <Database className="w-5 h-5 text-blue-600" />,
+      icon: <Database className="w-5 h-5 text-accent-600" />,
     },
     {
       name: "Cloud Storage Engine (GCS)",
@@ -179,14 +179,14 @@ export default function SystemStatusPage() {
             </Link>
             <div className="h-4 w-px bg-slate-300" />
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
+              <div className="w-8 h-8 rounded-lg bg-accent-600 flex items-center justify-center text-white font-bold text-sm shadow-sm">
                 S
               </div>
               <div>
-                <h1 className="text-sm font-bold text-slate-900 leading-tight">
+                <h1 className="text-sm font-semibold text-navy leading-tight">
                   SIFITE Status
                 </h1>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[12.5px] text-slate-500">
                   Fakultas Informatika & Teknik Elektro IT Del
                 </p>
               </div>
@@ -203,7 +203,7 @@ export default function SystemStatusPage() {
             </Link>
             <Link
               href="/login"
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 transition-colors shadow-sm"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-accent-600 text-white text-xs font-semibold hover:bg-accent-700 transition-colors shadow-sm"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>Masuk</span>
@@ -216,7 +216,7 @@ export default function SystemStatusPage() {
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
         {/* Overall Status Banner */}
         <div
-          className={`rounded-2xl p-6 sm:p-8 border shadow-sm transition-all ${
+          className={`rounded-xl p-6 sm:p-8 border shadow-sm transition-all ${
             loading
               ? "bg-slate-100 border-slate-200"
               : isAllOperational
@@ -227,12 +227,12 @@ export default function SystemStatusPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start sm:items-center gap-4">
               <div
-                className={`w-14 h-14 rounded-2xl flex items-center justify-center flex-shrink-0 ${
+                className={`w-14 h-14 rounded-xl flex items-center justify-center flex-shrink-0 ${
                   loading
                     ? "bg-slate-200 text-slate-500"
                     : isAllOperational
-                    ? "bg-emerald-500 text-white shadow-lg shadow-emerald-500/20"
-                    : "bg-red-500 text-white shadow-lg shadow-red-500/20"
+                    ? "bg-emerald-500 text-white"
+                    : "bg-red-500 text-white"
                 }`}
               >
                 {loading ? (
@@ -244,7 +244,7 @@ export default function SystemStatusPage() {
                 )}
               </div>
               <div>
-                <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+                <h2 className="text-xl sm:text-2xl font-semibold text-navy">
                   {loading
                     ? "Memeriksa Status Sistem..."
                     : isAllOperational
@@ -277,7 +277,7 @@ export default function SystemStatusPage() {
                 <Clock className="w-3.5 h-3.5" />
                 Terakhir diperiksa: {lastChecked.toLocaleTimeString("id-ID")} WIB
               </span>
-              <span className="font-mono text-[11px] bg-white/70 px-2 py-0.5 rounded border border-slate-200">
+              <span className="font-mono text-[12.5px] bg-white/70 px-2 py-0.5 rounded border border-slate-200">
                 Latensi API: {healthStatus.latencyMs}ms
               </span>
             </div>
@@ -285,16 +285,16 @@ export default function SystemStatusPage() {
         </div>
 
         {/* System Components Breakdown */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
             <div>
-              <h3 className="font-bold text-slate-900 text-base">Komponen Layanan SIFITE</h3>
+              <h3 className="font-semibold text-navy text-base">Komponen Layanan SIFITE</h3>
               <p className="text-xs text-slate-500 mt-0.5">
                 Pemantauan berkala kesehatan subsistem dan infrastruktur
               </p>
             </div>
             <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-              <Activity className="w-4 h-4 text-indigo-500" />
+              <Activity className="w-4 h-4 text-accent-500" />
               <span>Live Monitor</span>
             </div>
           </div>
@@ -313,9 +313,9 @@ export default function SystemStatusPage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-2">
-                        <h4 className="font-bold text-slate-800 text-sm">{comp.name}</h4>
+                        <h4 className="font-semibold text-navy text-sm">{comp.name}</h4>
                         {comp.latencyMs !== undefined && comp.latencyMs > 0 && (
-                          <span className="font-mono text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
+                          <span className="font-mono text-[11.5px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
                             {comp.latencyMs} ms
                           </span>
                         )}
@@ -324,7 +324,7 @@ export default function SystemStatusPage() {
                         {comp.description}
                       </p>
                       {comp.details && (
-                        <p className="text-[11px] text-slate-400 mt-1 italic">
+                        <p className="text-[12.5px] text-slate-400 mt-1 italic">
                           Catatan: {comp.details}
                         </p>
                       )}
@@ -355,12 +355,12 @@ export default function SystemStatusPage() {
 
         {/* System Specifications & Architecture Metrics */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="bg-white p-5 rounded-xl border border-slate-200">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
               Versi Rilis
             </span>
             <div className="flex items-baseline gap-2">
-              <span className="text-xl font-bold text-slate-800 font-mono">v1.0.0-FITE</span>
+              <span className="text-xl font-semibold text-navy font-mono">v1.0.0-FITE</span>
               <span className="text-xs text-emerald-600 font-medium">Stabil</span>
             </div>
             <p className="text-xs text-slate-500 mt-2">
@@ -368,24 +368,24 @@ export default function SystemStatusPage() {
             </p>
           </div>
 
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="bg-white p-5 rounded-xl border border-slate-200">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
               Protokol Autentikasi
             </span>
             <div className="flex items-baseline gap-2">
-              <span className="text-xl font-bold text-slate-800 font-mono">JWT + HttpOnly</span>
+              <span className="text-xl font-semibold text-navy font-mono">JWT + HttpOnly</span>
             </div>
             <p className="text-xs text-slate-500 mt-2">
               Access Token 15 menit, Refresh Token 7 hari dengan deteksi reuse.
             </p>
           </div>
 
-          <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div className="bg-white p-5 rounded-xl border border-slate-200">
             <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider block mb-1">
               Zona Waktu Operasional
             </span>
             <div className="flex items-baseline gap-2">
-              <span className="text-xl font-bold text-slate-800 font-mono">WIB (UTC+7)</span>
+              <span className="text-xl font-semibold text-navy font-mono">WIB (UTC+7)</span>
               <span className="text-xs text-slate-500">Asia/Jakarta</span>
             </div>
             <p className="text-xs text-slate-500 mt-2">

@@ -8,6 +8,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -175,7 +176,8 @@ func TestDocumentHandler_FullLifecycle(t *testing.T) {
 	_ = json.Unmarshal(wUpload.Body.Bytes(), &uploadResp)
 	docID := uploadResp.Data.ID
 
-	if docID == 0 || uploadResp.Data.Visibility != "private" {
+	// mahasiswa meminta private, tetapi aturan bisnis memaksa public + pending
+	if docID == 0 || uploadResp.Data.Visibility != "public" {
 		t.Fatalf("unexpected upload response: %+v", uploadResp)
 	}
 
@@ -188,23 +190,35 @@ func TestDocumentHandler_FullLifecycle(t *testing.T) {
 	if wDl.Code != http.StatusOK {
 		t.Fatalf("expected 200 on download, got %d: %s", wDl.Code, wDl.Body.String())
 	}
-	if cd := wDl.Header().Get("Content-Disposition"); cd == "" {
-		t.Errorf("expected Content-Disposition header")
+	if cd := wDl.Header().Get("Content-Disposition"); !strings.HasPrefix(cd, "attachment") {
+		t.Errorf("expected attachment Content-Disposition, got %q", cd)
+	}
+
+	// 2b. Inline preview (GET /api/v1/documents/:id/download?mode=preview)
+	pvReq := httptest.NewRequest("GET", fmt.Sprintf("/api/v1/documents/%d/download?mode=preview", docID), nil)
+	pvReq.Header.Set("Authorization", "Bearer "+mhsToken)
+	wPv := httptest.NewRecorder()
+	engine.ServeHTTP(wPv, pvReq)
+	if wPv.Code != http.StatusOK {
+		t.Fatalf("expected 200 on preview, got %d: %s", wPv.Code, wPv.Body.String())
+	}
+	if cd := wPv.Header().Get("Content-Disposition"); !strings.HasPrefix(cd, "inline") {
+		t.Errorf("expected inline Content-Disposition for preview, got %q", cd)
 	}
 	if nosniff := wDl.Header().Get("X-Content-Type-Options"); nosniff != "nosniff" {
 		t.Errorf("expected X-Content-Type-Options: nosniff, got %q", nosniff)
 	}
 
-	// 3. Change Visibility to Public (PATCH /api/v1/documents/:id/visibility)
-	visPayload := `{"visibility":"public"}`
+	// 3. Mahasiswa tries to make it Private (PATCH /api/v1/documents/:id/visibility) -> 403
+	visPayload := `{"visibility":"private"}`
 	visReq := httptest.NewRequest("PATCH", fmt.Sprintf("/api/v1/documents/%d/visibility", docID), bytes.NewBufferString(visPayload))
 	visReq.Header.Set("Content-Type", "application/json")
 	visReq.Header.Set("Authorization", "Bearer "+mhsToken)
 	wVis := httptest.NewRecorder()
 	engine.ServeHTTP(wVis, visReq)
 
-	if wVis.Code != http.StatusOK {
-		t.Fatalf("expected 200 on update visibility, got %d: %s", wVis.Code, wVis.Body.String())
+	if wVis.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when mahasiswa switches to private, got %d: %s", wVis.Code, wVis.Body.String())
 	}
 
 	// 4. BAAK lists verifications (GET /api/v1/verifications)
@@ -219,8 +233,8 @@ func TestDocumentHandler_FullLifecycle(t *testing.T) {
 
 	var verListResp struct {
 		Data []struct {
-			ID         uint `json:"id"`
-			DocumentID uint `json:"document_id"`
+			ID         uint   `json:"id"`
+			DocumentID uint   `json:"document_id"`
 			Status     string `json:"status"`
 		} `json:"data"`
 	}

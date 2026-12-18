@@ -24,6 +24,7 @@ type categoryRequest struct {
 	Name          string            `json:"name" binding:"required,max=100"`
 	AllowedRoles  domain.StringList `json:"allowed_roles" binding:"required"`
 	IsOperational *bool             `json:"is_operational"`
+	AllowsCustom  *bool             `json:"allows_custom"`
 }
 
 func (h *CategoryHandler) Index(c *gin.Context) error {
@@ -75,6 +76,9 @@ func (h *CategoryHandler) Store(c *gin.Context) error {
 	if req.IsOperational != nil {
 		cat.IsOperational = *req.IsOperational
 	}
+	if req.AllowsCustom != nil {
+		cat.AllowsCustom = *req.AllowsCustom
+	}
 
 	if err := h.db.WithContext(c.Request.Context()).Create(&cat).Error; err != nil {
 		return err
@@ -122,6 +126,9 @@ func (h *CategoryHandler) Update(c *gin.Context) error {
 	cat.AllowedRoles = req.AllowedRoles
 	if req.IsOperational != nil {
 		cat.IsOperational = *req.IsOperational
+	}
+	if req.AllowsCustom != nil {
+		cat.AllowsCustom = *req.AllowsCustom
 	}
 
 	if err := h.db.WithContext(c.Request.Context()).Save(&cat).Error; err != nil {
